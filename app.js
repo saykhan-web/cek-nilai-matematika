@@ -3,6 +3,7 @@
  * Mode Paket: SUPABASE
  * - Tanpa data dummy/demo bawaan
  * - Tampilan awal khusus Portal Cek Nilai Siswa (Menu Guru tersembunyi sampai login PIN)
+ * - Mendukung Sub-Penilaian per Komponen Bobot (misal: Ulangan 1, Ulangan 2, Tugas 1, dst. -> Rata-rata otomatis)
  * - Mendukung Sinkronisasi 2-Arah (Offline Laragon <-> Online Supabase)
  */
 
@@ -35,6 +36,80 @@ let importStudentPreview = [];
 let importGradePreview = [];
 
 // ==============================================================================
+// NORMALISASI STRUKTUR DATA (KOMPONEN BOBOT & SUB-PENILAIAN)
+// ==============================================================================
+function ensureAssessmentItems(assessment) {
+  if (!Array.isArray(assessment.items) || assessment.items.length === 0) {
+    assessment.items = [assessment.name || "Penilaian 1"];
+  }
+  return assessment;
+}
+
+function normalizeDatabaseStructure() {
+  db.classes = (db.classes || []).map(cls => {
+    const assessments = (cls.assessments || []).map(a => ensureAssessmentItems({ ...a }));
+    return { ...cls, assessments };
+  });
+
+  // Deduplikasi siswa berdasarkan id & normalisasi format nilai array
+  const studentMap = new Map();
+  (db.students || []).forEach((s, idx) => {
+    const safeId = String(s.id || ("std-" + Date.now() + "-" + idx));
+    const cls = db.classes.find(c => c.id === s.class_id);
+    const normalizedScores = {};
+    const rawScores = s.scores || {};
+
+    if (cls && Array.isArray(cls.assessments)) {
+      cls.assessments.forEach(a => {
+        const val = rawScores[a.id];
+        if (Array.isArray(val)) {
+          normalizedScores[a.id] = val.map(v => (v === null || v === undefined || v === "") ? null : Number(v));
+        } else if (val !== null && val !== undefined && val !== "") {
+          // Migrasi otomatis dari nilai tunggal lama menjadi array item pertama
+          normalizedScores[a.id] = [Number(val)];
+        } else {
+          normalizedScores[a.id] = [];
+        }
+      });
+    } else {
+      Object.assign(normalizedScores, rawScores);
+    }
+
+    studentMap.set(safeId, {
+      ...s,
+      id: safeId,
+      nis: String(s.nis || ""),
+      nisn: String(s.nisn || ""),
+      scores: normalizedScores
+    });
+  });
+  db.students = Array.from(studentMap.values());
+}
+
+function getStudentComponentValues(student, assessment) {
+  ensureAssessmentItems(assessment);
+  const raw = student.scores?.[assessment.id];
+  const arr = Array.isArray(raw)
+    ? [...raw]
+    : (raw !== null && raw !== undefined && raw !== "" ? [Number(raw)] : []);
+
+  while (arr.length < assessment.items.length) {
+    arr.push(null);
+  }
+  return arr.slice(0, assessment.items.length);
+}
+
+function calculateComponentAverage(student, assessment) {
+  const vals = getStudentComponentValues(student, assessment)
+    .filter(v => v !== null && v !== undefined && v !== "" && !isNaN(Number(v)))
+    .map(Number);
+
+  if (vals.length === 0) return 0;
+  const avg = vals.reduce((sum, v) => sum + v, 0) / vals.length;
+  return Math.round(avg * 100) / 100;
+}
+
+// ==============================================================================
 // STORAGE ENGINE (LARAGON MYSQL API vs SUPABASE CLOUD + LOCAL CACHE)
 // ==============================================================================
 async function initStorage() {
@@ -49,6 +124,7 @@ async function initStorage() {
         }
         db.classes = json.data.classes || [];
         db.students = json.data.students || [];
+        normalizeDatabaseStructure();
         saveLocalCache();
         setSyncStatus("Terhubung MySQL Laragon", "text-success");
       } else {
@@ -61,7 +137,6 @@ async function initStorage() {
   } else {
     // Mode Supabase (Online / GitHub Pages)
     loadLocalCache();
-    // Pastikan kredensial dari config.js selalu dipakai jika belum ditimpa
     if (typeof SUPABASE_CONFIG !== "undefined") {
       if (SUPABASE_CONFIG.url && !SUPABASE_CONFIG.url.includes("GANTI-DENGAN")) {
         db.settings.supabaseUrl = SUPABASE_CONFIG.url;
@@ -73,7 +148,6 @@ async function initStorage() {
 
     if (hasSupabaseConfig()) {
       try {
-        // Saat pertama dibuka oleh siswa (belum login guru), lakukan PULL read-only dari Supabase
         await syncWithSupabase(isTeacherUnlocked ? "auto" : "pull", true);
         setSyncStatus("Terhubung Supabase Cloud", "text-success");
       } catch (e) {
@@ -104,6 +178,7 @@ function loadLocalCache() {
       db.settings = { ...db.settings, ...(parsed.settings || {}) };
       db.classes = parsed.classes || [];
       db.students = parsed.students || [];
+      normalizeDatabaseStructure();
     } catch (e) {
       // Biarkan kosong jika cache rusak
     }
@@ -111,6 +186,7 @@ function loadLocalCache() {
 }
 
 async function persistAllToBackend() {
+  normalizeDatabaseStructure();
   saveLocalCache();
   updateTopbarInfo();
   if (APP_MODE === "laragon") {
@@ -183,16 +259,17 @@ async function fetchFromSupabase() {
 }
 
 async function pushToSupabase() {
+  normalizeDatabaseStructure();
   const baseUrl = getSupabaseBaseUrl();
   const headers = getSupabaseHeaders();
 
   const settingsPayload = [
-    { key: "schoolName", value: db.settings.schoolName || "", updated_at: db.settings.updated_at || new Date().toISOString() },
-    { key: "teacherName", value: db.settings.teacherName || "", updated_at: db.settings.updated_at || new Date().toISOString() },
-    { key: "teacherNip", value: db.settings.teacherNip || "", updated_at: db.settings.updated_at || new Date().toISOString() },
-    { key: "academicYear", value: db.settings.academicYear || "", updated_at: db.settings.updated_at || new Date().toISOString() },
-    { key: "semester", value: db.settings.semester || "", updated_at: db.settings.updated_at || new Date().toISOString() },
-    { key: "teacherPin", value: db.settings.teacherPin || "123456", updated_at: db.settings.updated_at || new Date().toISOString() }
+    { key: "schoolName", value: db.settings.schoolName || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "teacherName", value: db.settings.teacherName || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "teacherNip", value: db.settings.teacherNip || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "academicYear", value: db.settings.academicYear || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "semester", value: db.settings.semester || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "teacherPin", value: db.settings.teacherPin || "123456", updated_at: String(db.settings.updated_at || new Date().toISOString()) }
   ];
 
   await fetch(`${baseUrl}/settings?on_conflict=key`, {
@@ -203,13 +280,13 @@ async function pushToSupabase() {
 
   if (db.classes.length > 0) {
     const classPayload = db.classes.map(c => ({
-      id: c.id,
-      name: c.name,
+      id: String(c.id),
+      name: String(c.name || "Kelas"),
       kkm: Number(c.kkm || 75),
-      status: c.status || "Sementara",
-      assessments: c.assessments || [],
-      updated_at: c.updated_at || new Date().toISOString(),
-      deleted_at: c.deleted_at || null
+      status: String(c.status || "Sementara"),
+      assessments: (c.assessments || []).map(a => ensureAssessmentItems({ ...a })),
+      updated_at: String(c.updated_at || new Date().toISOString()),
+      deleted_at: c.deleted_at ? String(c.deleted_at) : null
     }));
     const resC = await fetch(`${baseUrl}/classes?on_conflict=id`, {
       method: "POST",
@@ -220,24 +297,32 @@ async function pushToSupabase() {
   }
 
   if (db.students.length > 0) {
-    const studentPayload = db.students.map(s => ({
-      id: s.id,
-      nis: String(s.nis),
-      nisn: String(s.nisn || ""),
-      name: s.name,
-      gender: s.gender || "L",
-      class_id: s.class_id,
-      scores: s.scores || {},
-      note: s.note || "",
-      updated_at: s.updated_at || new Date().toISOString(),
-      deleted_at: s.deleted_at || null
-    }));
+    const uniqueStudents = new Map();
+    db.students.forEach((s, idx) => {
+      const safeId = String(s.id || ("std-" + Date.now() + "-" + idx));
+      uniqueStudents.set(safeId, {
+        id: safeId,
+        nis: String(s.nis || ("NIS-" + idx)),
+        nisn: String(s.nisn || ""),
+        name: String(s.name || "Tanpa Nama"),
+        gender: String(s.gender || "L"),
+        class_id: String(s.class_id || ""),
+        scores: s.scores || {},
+        note: String(s.note || ""),
+        updated_at: String(s.updated_at || new Date().toISOString()),
+        deleted_at: s.deleted_at ? String(s.deleted_at) : null
+      });
+    });
+
     const resS = await fetch(`${baseUrl}/students?on_conflict=id`, {
       method: "POST",
       headers,
-      body: JSON.stringify(studentPayload)
+      body: JSON.stringify(Array.from(uniqueStudents.values()))
     });
-    if (!resS.ok) throw new Error("Gagal mengirim data siswa ke Supabase.");
+    if (!resS.ok) {
+      const errDetail = await resS.text();
+      throw new Error("Gagal mengirim data siswa ke Supabase (" + resS.status + "): " + errDetail);
+    }
   }
 }
 
@@ -266,10 +351,10 @@ async function syncWithSupabase(direction = "auto", silent = false) {
       remote.settingsRows.forEach(r => {
         if (r.key && r.value !== undefined) db.settings[r.key] = r.value;
       });
+      normalizeDatabaseStructure();
     } else if (direction === "push") {
       await pushToSupabase();
     } else {
-      // AUTO 2-WAY MERGE BERDASARKAN TIMESTAMP updated_at TERBARU
       const mergedClasses = new Map();
       const allClassIds = new Set([...localClassesMap.keys(), ...remoteClassesMap.keys()]);
       allClassIds.forEach(id => {
@@ -308,6 +393,7 @@ async function syncWithSupabase(direction = "auto", silent = false) {
         }
       });
 
+      normalizeDatabaseStructure();
       await pushToSupabase();
     }
 
@@ -343,7 +429,7 @@ function quickSyncAction() {
 }
 
 // ==============================================================================
-// HELPER KALKULASI NILAI MATEMATIKA
+// HELPER KALKULASI NILAI MATEMATIKA (RATA-RATA KOMPONEN x BOBOT)
 // ==============================================================================
 function getActiveClasses() {
   return db.classes.filter(c => !c.deleted_at);
@@ -357,8 +443,8 @@ function calculateFinalScore(student, cls) {
   if (!cls || !cls.assessments || cls.assessments.length === 0) return 0;
   let total = 0;
   cls.assessments.forEach(a => {
-    const raw = Number(student.scores?.[a.id] ?? 0);
-    total += (raw * Number(a.weight || 0)) / 100;
+    const avgComp = calculateComponentAverage(student, a);
+    total += (avgComp * Number(a.weight || 0)) / 100;
   });
   return Math.round(total * 100) / 100;
 }
@@ -371,7 +457,7 @@ function getPredicate(score, kkm = 75) {
 }
 
 function generateCompetencyDescription(student, cls, finalScore) {
-  const sorted = [...cls.assessments].sort((a, b) => (student.scores?.[b.id] || 0) - (student.scores?.[a.id] || 0));
+  const sorted = [...cls.assessments].sort((a, b) => calculateComponentAverage(student, b) - calculateComponentAverage(student, a));
   const best = sorted[0]?.name || "materi inti";
   const lowest = sorted[sorted.length - 1]?.name || "materi lanjutan";
   if (finalScore >= 90) {
@@ -476,7 +562,7 @@ function showToast(msg, type = "primary") {
       </div>
     </div>`;
   container.insertAdjacentHTML("beforeend", html);
-  setTimeout(() => document.getElementById(id)?.remove(), 4000);
+  setTimeout(() => document.getElementById(id)?.remove(), 4500);
 }
 
 // ==============================================================================
@@ -489,7 +575,7 @@ function renderCurrentView() {
     "dashboard": "Dashboard & Statistik Guru",
     "input-grades": "Input & Kelola Nilai Siswa",
     "import-data": "Import Data Siswa & Nilai Excel/CSV",
-    "manage-classes": "Kelola Kelas & Bobot Penilaian (Total 100%)",
+    "manage-classes": "Kelola Kelas, Sub-Penilaian & Bobot (100%)",
     "export-erapor": "Ekspor Excel Siap Salin E-Rapor",
     "sync-cloud": "Sinkronisasi 2-Arah (Offline Laragon ↔ Online Supabase)",
     "settings": "Pengaturan Akademik & Keamanan"
@@ -509,12 +595,12 @@ function renderCurrentView() {
 }
 
 // ==============================================================================
-// 1. PORTAL CEK NILAI SISWA (BERSIH TANPA DATA DEMO)
+// 1. PORTAL CEK NILAI SISWA (DENGAN RINCIAN TIAP PENILAIAN & RATA-RATA)
 // ==============================================================================
 function renderStudentPortal(container) {
   container.innerHTML = `
     <div class="row justify-content-center my-2 my-md-4">
-      <div class="col-lg-8">
+      <div class="col-lg-9">
         <div class="hero-student p-4 p-md-5 mb-4 shadow-sm no-print">
           <div class="row align-items-center">
             <div class="col-md-8">
@@ -635,32 +721,45 @@ function searchStudentResult() {
           </div>
         </div>
 
-        <h6 class="fw-bold mb-3"><i class="bi bi-list-check me-2 text-primary"></i>Rincian Komponen Penilaian</h6>
+        <h6 class="fw-bold mb-3"><i class="bi bi-list-check me-2 text-primary"></i>Rincian Komponen & Daftar Penilaian</h6>
         <div class="table-responsive">
           <table class="table table-bordered align-middle">
             <thead class="table-light">
               <tr>
-                <th>Komponen Penilaian</th>
+                <th>Komponen & Daftar Penilaian</th>
                 <th class="text-center">Bobot</th>
-                <th class="text-center">Nilai Diperoleh</th>
+                <th class="text-center">Rata-Rata</th>
                 <th class="text-center">Kontribusi Poin</th>
-                <th style="width:28%;">Capaian</th>
+                <th style="width:22%;">Capaian</th>
               </tr>
             </thead>
             <tbody>
               ${cls.assessments.map(a => {
-                const val = Number(student.scores?.[a.id] ?? 0);
-                const contrib = ((val * Number(a.weight)) / 100).toFixed(2);
-                const barColor = val >= cls.kkm ? "bg-success" : "bg-danger";
+                ensureAssessmentItems(a);
+                const vals = getStudentComponentValues(student, a);
+                const avg = calculateComponentAverage(student, a);
+                const contrib = ((avg * Number(a.weight)) / 100).toFixed(2);
+                const barColor = avg >= cls.kkm ? "bg-success" : "bg-danger";
+                const itemBadges = a.items.map((itemName, i) => {
+                  const sc = vals[i];
+                  const hasVal = sc !== null && sc !== undefined && sc !== "";
+                  return `<span class="badge ${hasVal ? 'bg-light text-dark border' : 'bg-light text-muted border'} me-1 mb-1">
+                    ${itemName}: <strong>${hasVal ? sc : '-'}</strong>
+                  </span>`;
+                }).join("");
+
                 return `
                   <tr>
-                    <td class="fw-semibold">${a.name}</td>
-                    <td class="text-center"><span class="badge bg-secondary-subtle text-dark">${a.weight}%</span></td>
-                    <td class="text-center fw-bold fs-6">${val}</td>
+                    <td>
+                      <div class="fw-bold text-dark mb-1">${a.name}</div>
+                      <div>${itemBadges}</div>
+                    </td>
+                    <td class="text-center"><span class="badge bg-primary-subtle text-primary">${a.weight}%</span></td>
+                    <td class="text-center fw-bold fs-6">${avg.toFixed(2)}</td>
                     <td class="text-center text-primary fw-semibold">+${contrib}</td>
                     <td>
                       <div class="progress" style="height: 8px;">
-                        <div class="progress-bar ${barColor}" style="width: ${Math.min(100, val)}%"></div>
+                        <div class="progress-bar ${barColor}" style="width: ${Math.min(100, avg)}%"></div>
                       </div>
                     </td>
                   </tr>`;
@@ -763,7 +862,7 @@ function renderDashboard(container) {
             <tr>
               <th>Nama Kelas</th>
               <th class="text-center">Jumlah Siswa</th>
-              <th class="text-center">Komponen Penilaian</th>
+              <th>Komponen & Jumlah Penilaian</th>
               <th class="text-center">KKM</th>
               <th class="text-center">Rata-rata</th>
               <th class="text-center">Tuntas</th>
@@ -781,7 +880,10 @@ function renderDashboard(container) {
                 <tr>
                   <td class="fw-bold">${c.name}</td>
                   <td class="text-center">${clsStudents.length} siswa</td>
-                  <td class="text-center">${c.assessments.map(a => `${a.name} (${a.weight}%)`).join(", ")}</td>
+                  <td>${c.assessments.map(a => {
+                    ensureAssessmentItems(a);
+                    return `<span class="badge bg-light text-dark border me-1">${a.name} (${a.weight}% • ${a.items.length} nilai)</span>`;
+                  }).join(" ")}</td>
                   <td class="text-center fw-semibold">${c.kkm}</td>
                   <td class="text-center fw-bold text-primary">${avg}</td>
                   <td class="text-center">${tuntas} / ${clsStudents.length}</td>
@@ -798,7 +900,7 @@ function renderDashboard(container) {
 }
 
 // ==============================================================================
-// 3. INPUT NILAI (MODE PER KELAS MATRIKS & MODE PER SISWA)
+// 3. INPUT NILAI (MODE PER KELAS MATRIKS MULTI-PENILAIAN & MODE PER SISWA)
 // ==============================================================================
 function renderInputGrades(container) {
   const classes = getActiveClasses();
@@ -808,6 +910,7 @@ function renderInputGrades(container) {
   }
   if (!classes.find(c => c.id === selectedClassId)) selectedClassId = classes[0].id;
   const cls = classes.find(c => c.id === selectedClassId);
+  cls.assessments.forEach(a => ensureAssessmentItems(a));
   const students = getActiveStudents(cls.id);
 
   container.innerHTML = `
@@ -897,7 +1000,7 @@ function renderMatrixMode(container, cls, students) {
       <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <h6 class="fw-bold mb-0">Matriks Nilai — ${cls.name}</h6>
-          <small class="text-muted">Perubahan nilai otomatis tersimpan dan dihitung sesuai bobot kelas.</small>
+          <small class="text-muted">Setiap komponen menghitung <strong>rata-rata otomatis</strong> dari nilai yang terisi (kolom kosong tidak ikut membagi). Klik <strong>+ Nilai</strong> untuk menambah penilaian baru.</small>
         </div>
         <button class="btn btn-primary btn-sm" onclick="persistAllToBackend(); showToast('Seluruh nilai kelas tersimpan!', 'success')">
           <i class="bi bi-cloud-check me-1"></i> Simpan Semua Perubahan
@@ -907,16 +1010,27 @@ function renderMatrixMode(container, cls, students) {
         <table class="table table-bordered table-hover align-middle mb-0 table-matrix">
           <thead class="table-light">
             <tr>
-              <th class="sticky-col" style="min-width:190px;">Nama Siswa / NIS</th>
-              ${cls.assessments.map(a => `
-                <th class="text-center" style="min-width:95px;">
-                  <div>${a.name}</div>
-                  <span class="badge bg-primary-subtle text-primary">${a.weight}%</span>
+              <th rowspan="2" class="sticky-col align-middle" style="min-width:190px;">Nama Siswa / NIS</th>
+              ${cls.assessments.map((a, aIdx) => `
+                <th colspan="${a.items.length + 1}" class="text-center border-start border-2">
+                  <div class="d-flex justify-content-center align-items-center gap-1">
+                    <span>${a.name}</span>
+                    <span class="badge bg-primary-subtle text-primary">${a.weight}%</span>
+                    <button class="btn btn-xs btn-outline-primary py-0 px-1 ms-1" style="font-size:0.72rem;" title="Tambah kolom penilaian di ${a.name}" onclick="quickAddAssessmentItem('${cls.id}', ${aIdx})">+ Nilai</button>
+                  </div>
                 </th>`).join("")}
-              <th class="text-center bg-light">Nilai Akhir</th>
-              <th class="text-center bg-light">Predikat</th>
-              <th class="text-center bg-light">Status</th>
-              <th class="text-center">Aksi</th>
+              <th rowspan="2" class="text-center align-middle bg-light border-start border-2">Nilai Akhir</th>
+              <th rowspan="2" class="text-center align-middle bg-light">Predikat</th>
+              <th rowspan="2" class="text-center align-middle bg-light">Status</th>
+              <th rowspan="2" class="text-center align-middle">Aksi</th>
+            </tr>
+            <tr>
+              ${cls.assessments.map(a => `
+                ${a.items.map(itemName => `
+                  <th class="text-center small fw-semibold" style="min-width:78px;">${itemName}</th>
+                `).join("")}
+                <th class="text-center small fw-bold bg-primary-subtle text-primary" style="min-width:74px;">Rata²</th>
+              `).join("")}
             </tr>
           </thead>
           <tbody>
@@ -930,14 +1044,22 @@ function renderMatrixMode(container, cls, students) {
                     <div class="fw-bold text-dark">${s.name}</div>
                     <small class="text-muted">NIS: ${s.nis}</small>
                   </td>
-                  ${cls.assessments.map(a => `
-                    <td class="text-center">
-                      <input type="number" min="0" max="100" step="0.1"
-                        class="form-control form-control-sm score-input mx-auto"
-                        value="${s.scores?.[a.id] ?? 0}"
-                        onchange="updateStudentScore('${s.id}', '${a.id}', this.value)" />
-                    </td>`).join("")}
-                  <td class="text-center fw-bold fs-6 text-primary" id="final-${s.id}">${finalSc.toFixed(2)}</td>
+                  ${cls.assessments.map(a => {
+                    const vals = getStudentComponentValues(s, a);
+                    const compAvg = calculateComponentAverage(s, a);
+                    return `
+                      ${a.items.map((_, itemIdx) => `
+                        <td class="text-center p-1">
+                          <input type="number" min="0" max="100" step="0.1" placeholder="-"
+                            class="form-control form-control-sm score-input mx-auto"
+                            value="${vals[itemIdx] !== null && vals[itemIdx] !== undefined ? vals[itemIdx] : ''}"
+                            onchange="updateStudentSubScore('${s.id}', '${a.id}', ${itemIdx}, this.value)" />
+                        </td>
+                      `).join("")}
+                      <td class="text-center fw-bold text-primary bg-primary-subtle bg-opacity-25" id="avg-${s.id}-${a.id}">${compAvg.toFixed(1)}</td>
+                    `;
+                  }).join("")}
+                  <td class="text-center fw-bold fs-6 text-primary border-start border-2" id="final-${s.id}">${finalSc.toFixed(2)}</td>
                   <td class="text-center" id="pred-${s.id}"><span class="badge ${pred.badge}">${pred.grade}</span></td>
                   <td class="text-center" id="stat-${s.id}">
                     <span class="badge ${tuntas ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}">${tuntas ? 'Tuntas' : 'Remedial'}</span>
@@ -984,26 +1106,34 @@ function renderSingleStudentMode(container, cls, students) {
 
       <div class="row g-4">
         <div class="col-lg-8">
-          <h6 class="fw-bold mb-3">Input Komponen Nilai — ${student.name}</h6>
-          ${cls.assessments.map(a => {
-            const val = Number(student.scores?.[a.id] ?? 0);
-            const contrib = ((val * Number(a.weight)) / 100).toFixed(2);
+          <h6 class="fw-bold mb-3">Input Rincian Penilaian — ${student.name}</h6>
+          ${cls.assessments.map((a, aIdx) => {
+            ensureAssessmentItems(a);
+            const vals = getStudentComponentValues(student, a);
+            const avg = calculateComponentAverage(student, a);
+            const contrib = ((avg * Number(a.weight)) / 100).toFixed(2);
             return `
               <div class="p-3 border rounded-3 mb-3 bg-light bg-opacity-50">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                   <div>
-                    <span class="fw-bold">${a.name}</span>
+                    <span class="fw-bold fs-6">${a.name}</span>
                     <span class="badge bg-secondary ms-1">Bobot ${a.weight}%</span>
                   </div>
-                  <small class="text-primary fw-semibold" id="single-contrib-${a.id}">Kontribusi: +${contrib} poin</small>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary-subtle text-primary" id="single-avg-${a.id}">Rata-rata: ${avg.toFixed(2)}</span>
+                    <small class="text-primary fw-semibold" id="single-contrib-${a.id}">(+${contrib} poin)</small>
+                    <button class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:0.75rem;" onclick="quickAddAssessmentItem('${cls.id}', ${aIdx})">+ Tambah Item</button>
+                  </div>
                 </div>
-                <div class="d-flex align-items-center gap-3">
-                  <input type="range" class="form-range flex-grow-1" min="0" max="100" step="1"
-                    id="range-${a.id}" value="${val}"
-                    oninput="syncSingleInput('${student.id}', '${a.id}', this.value, ${a.weight})" />
-                  <input type="number" class="form-control fw-bold text-center" style="width:90px;" min="0" max="100" step="0.1"
-                    id="num-${a.id}" value="${val}"
-                    oninput="syncSingleInput('${student.id}', '${a.id}', this.value, ${a.weight})" />
+                <div class="row g-2">
+                  ${a.items.map((itemName, itemIdx) => `
+                    <div class="col-6 col-sm-4 col-md-3">
+                      <label class="form-label small fw-semibold text-muted mb-1">${itemName}</label>
+                      <input type="number" class="form-control fw-bold text-center" min="0" max="100" step="0.1" placeholder="-"
+                        value="${vals[itemIdx] !== null && vals[itemIdx] !== undefined ? vals[itemIdx] : ''}"
+                        oninput="syncSingleSubInput('${student.id}', '${a.id}', ${itemIdx}, this.value, ${a.weight})" />
+                    </div>
+                  `).join("")}
                 </div>
               </div>`;
           }).join("")}
@@ -1036,16 +1166,19 @@ function renderSingleStudentMode(container, cls, students) {
   `;
 }
 
-function syncSingleInput(studentId, assessmentId, val, weight) {
-  const num = Math.max(0, Math.min(100, Number(val) || 0));
-  document.getElementById("range-" + assessmentId).value = num;
-  document.getElementById("num-" + assessmentId).value = num;
-  document.getElementById("single-contrib-" + assessmentId).textContent = `Kontribusi: +${((num * weight) / 100).toFixed(2)} poin`;
-  updateStudentScore(studentId, assessmentId, num, false);
+function syncSingleSubInput(studentId, assessmentId, itemIdx, val, weight) {
+  updateStudentSubScore(studentId, assessmentId, itemIdx, val, false);
   const student = db.students.find(s => s.id === studentId);
   const cls = db.classes.find(c => c.id === student.class_id);
+  const assessment = cls.assessments.find(a => a.id === assessmentId);
+  const avg = calculateComponentAverage(student, assessment);
   const finalSc = calculateFinalScore(student, cls);
   const pred = getPredicate(finalSc, cls.kkm);
+
+  const avgEl = document.getElementById("single-avg-" + assessmentId);
+  const contribEl = document.getElementById("single-contrib-" + assessmentId);
+  if (avgEl) avgEl.textContent = `Rata-rata: ${avg.toFixed(2)}`;
+  if (contribEl) contribEl.textContent = `(+${((avg * weight) / 100).toFixed(2)} poin)`;
   document.getElementById("single-final-score").textContent = finalSc.toFixed(2);
   document.getElementById("single-pred").textContent = `Predikat ${pred.grade} (${pred.label})`;
 }
@@ -1061,21 +1194,37 @@ function saveAndNextStudent(totalStudents) {
   }
 }
 
-function updateStudentScore(studentId, assessmentId, value, updateDom = true) {
+function updateStudentSubScore(studentId, assessmentId, itemIdx, value, updateDom = true) {
   const student = db.students.find(s => s.id === studentId);
   if (!student) return;
+  const cls = db.classes.find(c => c.id === student.class_id);
+  const assessment = cls?.assessments.find(a => a.id === assessmentId);
+  if (!assessment) return;
+
+  ensureAssessmentItems(assessment);
+  const arr = getStudentComponentValues(student, assessment);
+  if (value === "" || value === null || value === undefined) {
+    arr[itemIdx] = null;
+  } else {
+    arr[itemIdx] = Math.max(0, Math.min(100, Number(value) || 0));
+  }
+
   if (!student.scores) student.scores = {};
-  student.scores[assessmentId] = Math.max(0, Math.min(100, Number(value) || 0));
+  student.scores[assessmentId] = arr;
   student.updated_at = new Date().toISOString();
 
   if (updateDom) {
-    const cls = db.classes.find(c => c.id === student.class_id);
+    const compAvg = calculateComponentAverage(student, assessment);
     const finalSc = calculateFinalScore(student, cls);
     const pred = getPredicate(finalSc, cls.kkm);
     const tuntas = finalSc >= cls.kkm;
+
+    const avgEl = document.getElementById(`avg-${student.id}-${assessment.id}`);
     const fEl = document.getElementById("final-" + student.id);
     const pEl = document.getElementById("pred-" + student.id);
     const sEl = document.getElementById("stat-" + student.id);
+
+    if (avgEl) avgEl.textContent = compAvg.toFixed(1);
     if (fEl) fEl.textContent = finalSc.toFixed(2);
     if (pEl) pEl.innerHTML = `<span class="badge ${pred.badge}">${pred.grade}</span>`;
     if (sEl) sEl.innerHTML = `<span class="badge ${tuntas ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}">${tuntas ? 'Tuntas' : 'Remedial'}</span>`;
@@ -1139,7 +1288,7 @@ function deleteStudent(studentId) {
 }
 
 // ==============================================================================
-// 4. IMPORT DATA SISWA & IMPORT NILAI EXCEL/CSV
+// 4. IMPORT DATA SISWA & IMPORT NILAI EXCEL/CSV (MENDUKUNG MULTI-ITEM)
 // ==============================================================================
 function renderImportData(container) {
   const classes = getActiveClasses();
@@ -1183,7 +1332,7 @@ function renderImportData(container) {
             <span class="badge bg-success">2</span>
             <h5 class="fw-bold mb-0">Import Nilai Per Kelas (Excel / CSV)</h5>
           </div>
-          <p class="text-muted small">Unduh template nilai yang sudah berisi daftar siswa dan kolom penilaian kelas terpilih, isi nilainya di Excel, lalu unggah kembali.</p>
+          <p class="text-muted small">Unduh template nilai yang sudah berisi daftar siswa dan seluruh kolom sub-penilaian kelas terpilih, isi nilainya di Excel, lalu unggah kembali.</p>
 
           <div class="mb-3">
             <label class="form-label small fw-bold">Pilih Kelas:</label>
@@ -1273,9 +1422,9 @@ function commitImportStudents() {
           kkm: 75,
           status: "Sementara",
           assessments: [
-            { id: "a1", name: "Tugas", weight: 30 },
-            { id: "a2", name: "PTS", weight: 30 },
-            { id: "a3", name: "PAS", weight: 40 }
+            { id: "a1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
+            { id: "a2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
+            { id: "a3", name: "PTS / PAS", weight: 40, items: ["PTS", "PAS"] }
           ],
           updated_at: now,
           deleted_at: null
@@ -1294,9 +1443,9 @@ function commitImportStudents() {
           kkm: 75,
           status: "Sementara",
           assessments: [
-            { id: "a1", name: "Tugas", weight: 30 },
-            { id: "a2", name: "PTS", weight: 30 },
-            { id: "a3", name: "PAS", weight: 40 }
+            { id: "a1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
+            { id: "a2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
+            { id: "a3", name: "PTS / PAS", weight: 40, items: ["PTS", "PAS"] }
           ],
           updated_at: now,
           deleted_at: null
@@ -1341,13 +1490,25 @@ function downloadGradeTemplate() {
   const students = getActiveStudents(classId);
   if (!cls) return;
 
-  const headers = ["NIS", "Nama Siswa", ...cls.assessments.map(a => a.name), "Catatan"];
-  const rows = students.map(s => [
-    s.nis,
-    s.name,
-    ...cls.assessments.map(a => s.scores?.[a.id] ?? 0),
-    s.note || ""
-  ]);
+  const itemCols = [];
+  cls.assessments.forEach(a => {
+    ensureAssessmentItems(a);
+    a.items.forEach(itemName => {
+      itemCols.push(`${a.name} - ${itemName}`);
+    });
+  });
+
+  const headers = ["NIS", "Nama Siswa", ...itemCols, "Catatan"];
+  const rows = students.map(s => {
+    const valCols = [];
+    cls.assessments.forEach(a => {
+      const vals = getStudentComponentValues(s, a);
+      a.items.forEach((_, idx) => {
+        valCols.push(vals[idx] !== null && vals[idx] !== undefined ? vals[idx] : "");
+      });
+    });
+    return [s.nis, s.name, ...valCols, s.note || ""];
+  });
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
@@ -1374,9 +1535,16 @@ function handleImportGradesFile(e) {
       if (student) {
         const newScores = { ...(student.scores || {}) };
         cls.assessments.forEach(a => {
-          if (r[a.name] !== undefined && r[a.name] !== "") {
-            newScores[a.id] = Math.max(0, Math.min(100, Number(r[a.name]) || 0));
-          }
+          ensureAssessmentItems(a);
+          const arr = getStudentComponentValues(student, a);
+          a.items.forEach((itemName, idx) => {
+            const colFull = `${a.name} - ${itemName}`;
+            const rawVal = r[colFull] !== undefined ? r[colFull] : r[itemName];
+            if (rawVal !== undefined && rawVal !== "") {
+              arr[idx] = Math.max(0, Math.min(100, Number(rawVal) || 0));
+            }
+          });
+          newScores[a.id] = arr;
         });
         importGradePreview.push({
           student,
@@ -1410,13 +1578,13 @@ function commitImportGrades() {
 }
 
 // ==============================================================================
-// 5. KELOLA KELAS & BOBOT PENILAIAN (TOTAL 100%)
+// 5. KELOLA KELAS, SUB-PENILAIAN & BOBOT PENILAIAN (TOTAL 100%)
 // ==============================================================================
 function renderManageClasses(container) {
   const classes = getActiveClasses();
   container.innerHTML = `
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <p class="text-muted mb-0">Atur komponen penilaian tiap kelas. Pastikan total bobot setiap kelas tepat <strong>100%</strong>.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <p class="text-muted mb-0">Atur komponen pembobotan (total tepat <strong>100%</strong>) dan daftar sub-penilaian di dalam setiap komponen (misal: <em>UH 1, UH 2, Tugas 1, Tugas 2</em> — akan diambil rata-ratanya).</p>
       <button class="btn btn-primary" onclick="addNewClass()">
         <i class="bi bi-plus-circle me-1"></i> Tambah Kelas Baru
       </button>
@@ -1447,23 +1615,41 @@ function renderManageClasses(container) {
                 <button class="btn btn-sm btn-outline-danger" onclick="deleteClass('${cls.id}')"><i class="bi bi-trash"></i></button>
               </div>
 
-              <div class="table-responsive mb-2">
-                <table class="table table-sm align-middle">
-                  <thead><tr><th>Nama Penilaian</th><th style="width:110px;">Bobot (%)</th><th style="width:45px;"></th></tr></thead>
-                  <tbody>
-                    ${cls.assessments.map((a, idx) => `
-                      <tr>
-                        <td><input type="text" class="form-control form-control-sm" value="${a.name}" onchange="updateAssessment('${cls.id}', ${idx}, 'name', this.value)" /></td>
-                        <td><input type="number" class="form-control form-control-sm text-center fw-bold" value="${a.weight}" onchange="updateAssessment('${cls.id}', ${idx}, 'weight', Number(this.value))" /></td>
-                        <td><button class="btn btn-sm btn-link text-danger p-0" onclick="removeAssessment('${cls.id}', ${idx})"><i class="bi bi-x-circle"></i></button></td>
-                      </tr>`).join("")}
-                  </tbody>
-                </table>
+              <div class="mb-2">
+                ${cls.assessments.map((a, idx) => {
+                  ensureAssessmentItems(a);
+                  return `
+                    <div class="border rounded-3 p-2.5 mb-2 bg-light bg-opacity-50">
+                      <div class="d-flex align-items-center gap-2 mb-2">
+                        <input type="text" class="form-control form-control-sm fw-bold" value="${a.name}" placeholder="Nama Komponen (misal: Ulangan)" onchange="updateAssessment('${cls.id}', ${idx}, 'name', this.value)" />
+                        <div class="input-group input-group-sm" style="width:120px;">
+                          <input type="number" class="form-control text-center fw-bold" value="${a.weight}" onchange="updateAssessment('${cls.id}', ${idx}, 'weight', Number(this.value))" />
+                          <span class="input-group-text">%</span>
+                        </div>
+                        <button class="btn btn-sm btn-link text-danger p-0" title="Hapus Komponen" onclick="removeAssessment('${cls.id}', ${idx})"><i class="bi bi-trash"></i></button>
+                      </div>
+
+                      <div class="ps-2 border-start border-2 border-primary">
+                        <small class="text-muted d-block mb-1" style="font-size:0.75rem;">Daftar Penilaian (Diambil Rata-ratanya):</small>
+                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                          ${a.items.map((itemName, itemIdx) => `
+                            <div class="input-group input-group-sm" style="width:130px;">
+                              <input type="text" class="form-control form-control-sm bg-white" value="${itemName}" onchange="updateAssessmentItemName('${cls.id}', ${idx}, ${itemIdx}, this.value)" />
+                              ${a.items.length > 1 ? `<button class="btn btn-outline-danger px-1" type="button" onclick="removeAssessmentItem('${cls.id}', ${idx}, ${itemIdx})">×</button>` : ''}
+                            </div>
+                          `).join("")}
+                          <button class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.78rem;" onclick="addAssessmentItem('${cls.id}', ${idx})">
+                            <i class="bi bi-plus"></i> Penilaian
+                          </button>
+                        </div>
+                      </div>
+                    </div>`;
+                }).join("")}
               </div>
 
               <div class="d-flex justify-content-between align-items-center mt-auto pt-2 border-top">
                 <button class="btn btn-sm btn-outline-primary" onclick="addAssessment('${cls.id}')">
-                  <i class="bi bi-plus"></i> Komponen
+                  <i class="bi bi-plus"></i> Komponen Bobot
                 </button>
                 <div>
                   <span class="fw-bold me-2">Total Bobot:</span>
@@ -1485,9 +1671,9 @@ function addNewClass() {
     kkm: 75,
     status: "Sementara",
     assessments: [
-      { id: "k1", name: "Tugas", weight: 30 },
-      { id: "k2", name: "PTS", weight: 30 },
-      { id: "k3", name: "PAS", weight: 40 }
+      { id: "k1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
+      { id: "k2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
+      { id: "k3", name: "PTS / PAS", weight: 40, items: ["PTS", "PAS"] }
     ],
     updated_at: now,
     deleted_at: null
@@ -1516,7 +1702,7 @@ function updateAssessment(classId, idx, field, val) {
 function addAssessment(classId) {
   const cls = db.classes.find(c => c.id === classId);
   if (!cls) return;
-  cls.assessments.push({ id: "cmp-" + Date.now(), name: "Penilaian Baru", weight: 0 });
+  cls.assessments.push({ id: "cmp-" + Date.now(), name: "Komponen Baru", weight: 0, items: ["Penilaian 1"] });
   cls.updated_at = new Date().toISOString();
   persistAllToBackend();
   renderCurrentView();
@@ -1526,6 +1712,51 @@ function removeAssessment(classId, idx) {
   const cls = db.classes.find(c => c.id === classId);
   if (!cls || cls.assessments.length <= 1) return;
   cls.assessments.splice(idx, 1);
+  cls.updated_at = new Date().toISOString();
+  persistAllToBackend();
+  renderCurrentView();
+}
+
+function addAssessmentItem(classId, assessmentIdx) {
+  const cls = db.classes.find(c => c.id === classId);
+  if (!cls) return;
+  const a = ensureAssessmentItems(cls.assessments[assessmentIdx]);
+  const nextNum = a.items.length + 1;
+  a.items.push(`${a.name} ${nextNum}`);
+  cls.updated_at = new Date().toISOString();
+  persistAllToBackend();
+  renderCurrentView();
+}
+
+function quickAddAssessmentItem(classId, assessmentIdx) {
+  addAssessmentItem(classId, assessmentIdx);
+  showToast("Kolom penilaian baru ditambahkan ke komponen!", "success");
+}
+
+function updateAssessmentItemName(classId, assessmentIdx, itemIdx, val) {
+  const cls = db.classes.find(c => c.id === classId);
+  if (!cls) return;
+  const a = ensureAssessmentItems(cls.assessments[assessmentIdx]);
+  a.items[itemIdx] = val.trim() || `Penilaian ${itemIdx + 1}`;
+  cls.updated_at = new Date().toISOString();
+  persistAllToBackend();
+}
+
+function removeAssessmentItem(classId, assessmentIdx, itemIdx) {
+  const cls = db.classes.find(c => c.id === classId);
+  if (!cls) return;
+  const a = ensureAssessmentItems(cls.assessments[assessmentIdx]);
+  if (a.items.length <= 1) return;
+  a.items.splice(itemIdx, 1);
+
+  // Hapus elemen index yang sama pada nilai siswa di kelas ini
+  getActiveStudents(classId).forEach(s => {
+    if (Array.isArray(s.scores?.[a.id])) {
+      s.scores[a.id].splice(itemIdx, 1);
+      s.updated_at = new Date().toISOString();
+    }
+  });
+
   cls.updated_at = new Date().toISOString();
   persistAllToBackend();
   renderCurrentView();
@@ -1543,7 +1774,7 @@ function deleteClass(classId) {
 }
 
 // ==============================================================================
-// 6. EKSPOR EXCEL (.XLSX) SIAP SALIN E-RAPOR
+// 6. EKSPOR EXCEL (.XLSX) SIAP SALIN E-RAPOR & LEGER LENGKAP
 // ==============================================================================
 function renderExportErapor(container) {
   const classes = getActiveClasses();
@@ -1568,7 +1799,7 @@ function renderExportErapor(container) {
               <i class="bi bi-download me-2"></i> Unduh Format Siap Salin E-Rapor (.xlsx)
             </button>
             <button class="btn btn-outline-primary" ${classes.length === 0 ? 'disabled' : ''} onclick="downloadExcelErapor('leger')">
-              <i class="bi bi-table me-2"></i> Unduh Leger Lengkap Semua Komponen (.xlsx)
+              <i class="bi bi-table me-2"></i> Unduh Leger Lengkap Semua Penilaian (.xlsx)
             </button>
           </div>
         </div>
@@ -1625,7 +1856,12 @@ function downloadExcelErapor(type) {
           "Nama Siswa": s.name
         };
         cls.assessments.forEach(a => {
-          obj[`${a.name} (${a.weight}%)`] = s.scores?.[a.id] ?? 0;
+          ensureAssessmentItems(a);
+          const vals = getStudentComponentValues(s, a);
+          a.items.forEach((itemName, i) => {
+            obj[`${a.name} - ${itemName}`] = vals[i] !== null && vals[i] !== undefined ? vals[i] : "";
+          });
+          obj[`Rata2 ${a.name} (${a.weight}%)`] = calculateComponentAverage(s, a);
         });
         obj["Nilai Akhir"] = rawFinal;
         obj["Nilai Bulat"] = Math.round(rawFinal);
