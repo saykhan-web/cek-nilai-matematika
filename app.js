@@ -1,25 +1,26 @@
 /**
- * MathGrade — Aplikasi Portal Nilai Matematika & E-Rapor
+ * MathGrade — Portal Nilai Matematika & E-Rapor (Production Clean Version)
  * Mode Paket: SUPABASE
- * Mendukung Penyimpanan Otomatis & Sinkronisasi 2-Arah (Offline Laragon <-> Online Supabase)
+ * - Tanpa data dummy/demo bawaan
+ * - Tampilan awal khusus Portal Cek Nilai Siswa (Menu Guru tersembunyi sampai login PIN)
+ * - Mendukung Sinkronisasi 2-Arah (Offline Laragon <-> Online Supabase)
  */
 
 const APP_MODE = "supabase"; // 'supabase' atau 'laragon'
-const LOCAL_STORAGE_KEY = "mathgrade_db_v3_supabase";
+const LOCAL_STORAGE_KEY = "mathgrade_prod_v1_supabase";
 
-// State Global
 let db = {
   settings: {
-    schoolName: "SMA Negeri 1 Nusantara",
-    teacherName: "Budi Santoso, S.Pd., M.Mat.",
-    teacherNip: "19850412 201001 1 012",
+    schoolName: "Sekolah Menengah Atas",
+    teacherName: "Guru Matematika",
+    teacherNip: "-",
     academicYear: "2026/2027",
     semester: "Ganjil",
     teacherPin: "123456",
-    supabaseUrl: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.url) ? SUPABASE_CONFIG.url : "",
-    supabaseAnonKey: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.anonKey) ? SUPABASE_CONFIG.anonKey : "",
+    supabaseUrl: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.url && !SUPABASE_CONFIG.url.includes("GANTI-DENGAN")) ? SUPABASE_CONFIG.url : "",
+    supabaseAnonKey: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.anonKey && !SUPABASE_CONFIG.anonKey.includes("GANTI-DENGAN")) ? SUPABASE_CONFIG.anonKey : "",
     lastSyncAt: "",
-    updated_at: new Date().toISOString()
+    updated_at: new Date(0).toISOString()
   },
   classes: [],
   students: []
@@ -27,112 +28,11 @@ let db = {
 
 let currentView = "student-portal";
 let isTeacherUnlocked = false;
-let pendingViewAfterPin = null;
 let selectedClassId = null;
 let inputSubMode = "matrix"; // 'matrix' | 'single'
 let selectedStudentIndex = 0;
 let importStudentPreview = [];
 let importGradePreview = [];
-
-// Data Bawaan Awal (Jika database masih kosong)
-function getSeedData() {
-  const now = new Date().toISOString();
-  return {
-    settings: {
-      schoolName: "SMA Negeri 1 Nusantara",
-      teacherName: "Budi Santoso, S.Pd., M.Mat.",
-      teacherNip: "19850412 201001 1 012",
-      academicYear: "2026/2027",
-      semester: "Ganjil",
-      teacherPin: "123456",
-      supabaseUrl: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.url) ? SUPABASE_CONFIG.url : "",
-      supabaseAnonKey: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.anonKey) ? SUPABASE_CONFIG.anonKey : "",
-      lastSyncAt: "",
-      updated_at: now
-    },
-    classes: [
-      {
-        id: "cls-x-ipa-1",
-        name: "X IPA 1",
-        kkm: 75,
-        status: "Sementara",
-        assessments: [
-          { id: "a1", name: "Tugas Harian", weight: 20 },
-          { id: "a2", name: "Kuis Aljabar", weight: 15 },
-          { id: "a3", name: "PH 1", weight: 20 },
-          { id: "a4", name: "PTS", weight: 20 },
-          { id: "a5", name: "PAS", weight: 25 }
-        ],
-        updated_at: now,
-        deleted_at: null
-      },
-      {
-        id: "cls-xi-mipa-1",
-        name: "XI MIPA 1",
-        kkm: 78,
-        status: "Final",
-        assessments: [
-          { id: "b1", name: "Tugas & Portofolio", weight: 25 },
-          { id: "b2", name: "Ulangan Harian", weight: 25 },
-          { id: "b3", name: "PTS", weight: 20 },
-          { id: "b4", name: "PAS", weight: 30 }
-        ],
-        updated_at: now,
-        deleted_at: null
-      }
-    ],
-    students: [
-      {
-        id: "std-1001",
-        nis: "20261001",
-        nisn: "0081234501",
-        name: "Ahmad Fauzan",
-        gender: "L",
-        class_id: "cls-x-ipa-1",
-        scores: { a1: 88, a2: 85, a3: 82, a4: 84, a5: 86 },
-        note: "Sangat aktif dalam pemecahan soal matriks.",
-        updated_at: now,
-        deleted_at: null
-      },
-      {
-        id: "std-1002",
-        nis: "20261002",
-        nisn: "0081234502",
-        name: "Siti Nurhaliza",
-        gender: "P",
-        class_id: "cls-x-ipa-1",
-        scores: { a1: 92, a2: 90, a3: 94, a4: 89, a5: 93 },
-        note: "Pertahankan prestasi yang sangat baik.",
-        updated_at: now,
-        deleted_at: null
-      },
-      {
-        id: "std-1003",
-        nis: "20261003",
-        nisn: "0081234503",
-        name: "Dimas Pratama",
-        gender: "L",
-        class_id: "cls-x-ipa-1",
-        scores: { a1: 72, a2: 68, a3: 70, a4: 74, a5: 71 },
-        note: "Perlu latihan tambahan pada materi eksponen dan logaritma.",
-        updated_at: now,
-        deleted_at: null
-      },
-      {
-        id: "std-2001",
-        nis: "20252001",
-        nisn: "0079876501",
-        name: "Nabila Putri",
-        gender: "P",
-        class_id: "cls-xi-mipa-1",
-        scores: { b1: 90, b2: 88, b3: 86, b4: 91 },
-        note: "Menguasai konsep turunan dan integral dengan sangat baik.",
-        updated_at: now,
-        deleted_at: null
-      }
-    ]
-  };
-}
 
 // ==============================================================================
 // STORAGE ENGINE (LARAGON MYSQL API vs SUPABASE CLOUD + LOCAL CACHE)
@@ -144,37 +44,39 @@ async function initStorage() {
       const res = await fetch("api/data.php?action=load");
       const json = await res.json();
       if (json.success && json.data) {
-        db.settings = { ...db.settings, ...json.data.settings };
+        if (json.data.settings && Object.keys(json.data.settings).length > 0) {
+          db.settings = { ...db.settings, ...json.data.settings };
+        }
         db.classes = json.data.classes || [];
         db.students = json.data.students || [];
-        if (db.classes.length === 0) {
-          const seed = getSeedData();
-          db = seed;
-          await persistAllToBackend();
-        }
         saveLocalCache();
         setSyncStatus("Terhubung MySQL Laragon", "text-success");
       } else {
         throw new Error(json.message || "Gagal memuat dari MySQL");
       }
     } catch (err) {
-      console.warn("Fallback ke cache lokal:", err);
       loadLocalCache();
       setSyncStatus("Mode Offline Cache", "text-warning");
     }
   } else {
-    // Mode Supabase
+    // Mode Supabase (Online / GitHub Pages)
     loadLocalCache();
-    if (db.classes.length === 0) {
-      db = getSeedData();
-      saveLocalCache();
+    // Pastikan kredensial dari config.js selalu dipakai jika belum ditimpa
+    if (typeof SUPABASE_CONFIG !== "undefined") {
+      if (SUPABASE_CONFIG.url && !SUPABASE_CONFIG.url.includes("GANTI-DENGAN")) {
+        db.settings.supabaseUrl = SUPABASE_CONFIG.url;
+      }
+      if (SUPABASE_CONFIG.anonKey && !SUPABASE_CONFIG.anonKey.includes("GANTI-DENGAN")) {
+        db.settings.supabaseAnonKey = SUPABASE_CONFIG.anonKey;
+      }
     }
+
     if (hasSupabaseConfig()) {
       try {
-        await syncWithSupabase("auto", true);
+        // Saat pertama dibuka oleh siswa (belum login guru), lakukan PULL read-only dari Supabase
+        await syncWithSupabase(isTeacherUnlocked ? "auto" : "pull", true);
         setSyncStatus("Terhubung Supabase Cloud", "text-success");
       } catch (e) {
-        console.warn("Supabase offline, memakai cache lokal:", e);
         setSyncStatus("Offline (Cache Lokal)", "text-warning");
       }
     } else {
@@ -203,10 +105,8 @@ function loadLocalCache() {
       db.classes = parsed.classes || [];
       db.students = parsed.students || [];
     } catch (e) {
-      db = getSeedData();
+      // Biarkan kosong jika cache rusak
     }
-  } else {
-    db = getSeedData();
   }
 }
 
@@ -231,7 +131,6 @@ async function persistAllToBackend() {
       setSyncStatus("Tersimpan Lokal (MySQL Offline)", "text-warning");
     }
   } else {
-    // Mode Supabase: auto push jika online
     if (hasSupabaseConfig() && navigator.onLine) {
       try {
         setSyncStatus("Menyimpan ke Supabase...", "text-info");
@@ -247,7 +146,7 @@ async function persistAllToBackend() {
 }
 
 // ==============================================================================
-// SUPABASE TWO-WAY SYNC ENGINE (Dipakai oleh Paket 1 & Paket 2!)
+// SUPABASE TWO-WAY SYNC ENGINE
 // ==============================================================================
 function hasSupabaseConfig() {
   return Boolean(db.settings.supabaseUrl && db.settings.supabaseAnonKey);
@@ -287,7 +186,6 @@ async function pushToSupabase() {
   const baseUrl = getSupabaseBaseUrl();
   const headers = getSupabaseHeaders();
 
-  // 1. Settings
   const settingsPayload = [
     { key: "schoolName", value: db.settings.schoolName || "", updated_at: db.settings.updated_at || new Date().toISOString() },
     { key: "teacherName", value: db.settings.teacherName || "", updated_at: db.settings.updated_at || new Date().toISOString() },
@@ -303,7 +201,6 @@ async function pushToSupabase() {
     body: JSON.stringify(settingsPayload)
   });
 
-  // 2. Classes
   if (db.classes.length > 0) {
     const classPayload = db.classes.map(c => ({
       id: c.id,
@@ -322,7 +219,6 @@ async function pushToSupabase() {
     if (!resC.ok) throw new Error("Gagal mengirim data kelas ke Supabase.");
   }
 
-  // 3. Students
   if (db.students.length > 0) {
     const studentPayload = db.students.map(s => ({
       id: s.id,
@@ -359,21 +255,18 @@ async function syncWithSupabase(direction = "auto", silent = false) {
     setSyncStatus("Menyinkronkan...", "text-info");
     const remote = await fetchFromSupabase();
 
-    // Map remote data
     const remoteClassesMap = new Map(remote.classesRows.map(c => [c.id, c]));
     const remoteStudentsMap = new Map(remote.studentsRows.map(s => [s.id, s]));
     const localClassesMap = new Map(db.classes.map(c => [c.id, c]));
     const localStudentsMap = new Map(db.students.map(s => [s.id, s]));
 
     if (direction === "pull") {
-      // Timpa lokal dengan data terbaru dari Supabase
-      if (remote.classesRows.length > 0) db.classes = remote.classesRows;
-      if (remote.studentsRows.length > 0) db.students = remote.studentsRows;
+      db.classes = remote.classesRows || [];
+      db.students = remote.studentsRows || [];
       remote.settingsRows.forEach(r => {
         if (r.key && r.value !== undefined) db.settings[r.key] = r.value;
       });
     } else if (direction === "push") {
-      // Kirim paksa seluruh data lokal ke Supabase
       await pushToSupabase();
     } else {
       // AUTO 2-WAY MERGE BERDASARKAN TIMESTAMP updated_at TERBARU
@@ -407,7 +300,6 @@ async function syncWithSupabase(direction = "auto", silent = false) {
       });
       db.students = Array.from(mergedStudents.values());
 
-      // Merge settings if remote is newer
       remote.settingsRows.forEach(r => {
         const tLoc = new Date(db.settings.updated_at || 0).getTime();
         const tRem = new Date(r.updated_at || 0).getTime();
@@ -416,14 +308,13 @@ async function syncWithSupabase(direction = "auto", silent = false) {
         }
       });
 
-      // Push hasil merge kembali ke Supabase agar kedua sisi identik
       await pushToSupabase();
     }
 
     db.settings.lastSyncAt = new Date().toLocaleString("id-ID");
     saveLocalCache();
+    updateTopbarInfo();
 
-    // Jika mode Laragon, simpan hasil merge ke MySQL lokal juga!
     if (APP_MODE === "laragon") {
       await fetch("api/data.php?action=save_all", {
         method: "POST",
@@ -438,7 +329,6 @@ async function syncWithSupabase(direction = "auto", silent = false) {
       renderCurrentView();
     }
   } catch (err) {
-    console.error(err);
     setSyncStatus("Gagal Sinkronisasi", "text-danger");
     if (!silent) showToast("Error Sinkronisasi: " + err.message, "danger");
   }
@@ -481,7 +371,6 @@ function getPredicate(score, kkm = 75) {
 }
 
 function generateCompetencyDescription(student, cls, finalScore) {
-  const pred = getPredicate(finalScore, cls.kkm);
   const sorted = [...cls.assessments].sort((a, b) => (student.scores?.[b.id] || 0) - (student.scores?.[a.id] || 0));
   const best = sorted[0]?.name || "materi inti";
   const lowest = sorted[sorted.length - 1]?.name || "materi lanjutan";
@@ -494,9 +383,49 @@ function generateCompetencyDescription(student, cls, finalScore) {
 }
 
 // ==============================================================================
-// NAVIGATION & SIDEBAR
+// MODE GURU (LOGIN PIN, SIDEBAR VISIBILITY, NAVIGATION)
 // ==============================================================================
+function openTeacherLogin() {
+  document.getElementById("pin-input").value = "";
+  document.getElementById("pin-error").classList.add("d-none");
+  const modal = new bootstrap.Modal(document.getElementById("pinModal"));
+  modal.show();
+  setTimeout(() => document.getElementById("pin-input").focus(), 300);
+}
+
+function verifyPin() {
+  const input = document.getElementById("pin-input").value.trim();
+  if (input === String(db.settings.teacherPin || "123456")) {
+    isTeacherUnlocked = true;
+    document.body.classList.add("teacher-mode");
+    document.getElementById("btn-sidebar-toggle").classList.remove("d-none");
+    document.getElementById("brand-icon-public").classList.add("d-none");
+    document.getElementById("btn-sync-quick").classList.remove("d-none");
+    document.getElementById("btn-teacher-login").classList.add("d-none");
+    bootstrap.Modal.getInstance(document.getElementById("pinModal")).hide();
+    showToast("Berhasil masuk ke Panel Guru.", "success");
+    navigateTo("dashboard");
+  } else {
+    document.getElementById("pin-error").classList.remove("d-none");
+  }
+}
+
+function logoutTeacher() {
+  isTeacherUnlocked = false;
+  document.body.classList.remove("teacher-mode");
+  document.getElementById("sidebar").classList.remove("mobile-open", "collapsed");
+  document.getElementById("main-wrapper").classList.remove("expanded");
+  document.getElementById("btn-sidebar-toggle").classList.add("d-none");
+  document.getElementById("brand-icon-public").classList.remove("d-none");
+  document.getElementById("btn-sync-quick").classList.add("d-none");
+  document.getElementById("btn-teacher-login").classList.remove("d-none");
+  currentView = "student-portal";
+  renderCurrentView();
+  showToast("Keluar dari Mode Guru.", "info");
+}
+
 function toggleSidebar() {
+  if (!isTeacherUnlocked) return;
   const sidebar = document.getElementById("sidebar");
   const wrapper = document.getElementById("main-wrapper");
   if (window.innerWidth < 992) {
@@ -508,14 +437,8 @@ function toggleSidebar() {
 }
 
 function navigateTo(view) {
-  const protectedViews = ["dashboard", "input-grades", "import-data", "manage-classes", "export-erapor", "sync-cloud", "settings"];
-  if (protectedViews.includes(view) && !isTeacherUnlocked) {
-    pendingViewAfterPin = view;
-    document.getElementById("pin-input").value = "";
-    document.getElementById("pin-error").classList.add("d-none");
-    const modal = new bootstrap.Modal(document.getElementById("pinModal"));
-    modal.show();
-    setTimeout(() => document.getElementById("pin-input").focus(), 300);
+  if (view !== "student-portal" && !isTeacherUnlocked) {
+    openTeacherLogin();
     return;
   }
 
@@ -529,41 +452,17 @@ function navigateTo(view) {
   renderCurrentView();
 }
 
-function verifyPin() {
-  const input = document.getElementById("pin-input").value.trim();
-  if (input === String(db.settings.teacherPin || "123456")) {
-    isTeacherUnlocked = true;
-    document.getElementById("lock-badge").className = "badge bg-success";
-    document.getElementById("lock-badge").textContent = "Terbuka";
-    document.getElementById("btn-logout-teacher").classList.remove("d-none");
-    bootstrap.Modal.getInstance(document.getElementById("pinModal")).hide();
-    showToast("Akses Portal Guru dibuka.", "success");
-    if (pendingViewAfterPin) {
-      navigateTo(pendingViewAfterPin);
-      pendingViewAfterPin = null;
-    }
-  } else {
-    document.getElementById("pin-error").classList.remove("d-none");
-  }
-}
-
-function logoutTeacher() {
-  isTeacherUnlocked = false;
-  document.getElementById("lock-badge").className = "badge bg-warning text-dark";
-  document.getElementById("lock-badge").textContent = "Terkunci";
-  document.getElementById("btn-logout-teacher").classList.add("d-none");
-  navigateTo("student-portal");
-  showToast("Menu guru dikunci kembali.", "info");
-}
-
 function setSyncStatus(text, colorClass) {
   const el = document.getElementById("sync-status-mini");
   if (el) el.innerHTML = `<i class="bi bi-circle-fill ${colorClass} me-1" style="font-size:0.55rem;"></i> ${text}`;
 }
 
 function updateTopbarInfo() {
-  document.getElementById("topbar-school").textContent = db.settings.schoolName || "Sekolah";
+  const school = db.settings.schoolName || "Portal Nilai Siswa";
+  document.getElementById("topbar-school").textContent = school;
   document.getElementById("topbar-subtitle").textContent = `Semester ${db.settings.semester} • Tahun Ajaran ${db.settings.academicYear}`;
+  const footerEl = document.getElementById("footer-school-info");
+  if (footerEl) footerEl.textContent = `${school} — Mata Pelajaran Matematika (${db.settings.teacherName})`;
 }
 
 function showToast(msg, type = "primary") {
@@ -586,7 +485,7 @@ function showToast(msg, type = "primary") {
 function renderCurrentView() {
   const container = document.getElementById("app-content");
   const titles = {
-    "student-portal": "Portal Cek Nilai Matematika Siswa",
+    "student-portal": "Portal Cek Nilai Matematika",
     "dashboard": "Dashboard & Statistik Guru",
     "input-grades": "Input & Kelola Nilai Siswa",
     "import-data": "Import Data Siswa & Nilai Excel/CSV",
@@ -595,7 +494,7 @@ function renderCurrentView() {
     "sync-cloud": "Sinkronisasi 2-Arah (Offline Laragon ↔ Online Supabase)",
     "settings": "Pengaturan Akademik & Keamanan"
   };
-  document.getElementById("topbar-title").textContent = titles[currentView] || "MathGrade";
+  document.getElementById("topbar-title").textContent = titles[currentView] || "Portal Nilai Matematika";
 
   switch (currentView) {
     case "student-portal": renderStudentPortal(container); break;
@@ -610,19 +509,18 @@ function renderCurrentView() {
 }
 
 // ==============================================================================
-// 1. PORTAL CEK NILAI SISWA
+// 1. PORTAL CEK NILAI SISWA (BERSIH TANPA DATA DEMO)
 // ==============================================================================
 function renderStudentPortal(container) {
-  const sampleStudents = getActiveStudents().slice(0, 3);
   container.innerHTML = `
-    <div class="row justify-content-center">
-      <div class="col-lg-9">
+    <div class="row justify-content-center my-2 my-md-4">
+      <div class="col-lg-8">
         <div class="hero-student p-4 p-md-5 mb-4 shadow-sm no-print">
           <div class="row align-items-center">
             <div class="col-md-8">
-              <span class="badge bg-white text-primary fw-semibold mb-2">Transparansi Nilai Matematika</span>
-              <h3 class="fw-bold mb-2">Cek Hasil Belajar Matematika Anda</h3>
-              <p class="mb-0 opacity-90">Masukkan <strong>NIS</strong> atau <strong>NISN</strong> untuk melihat rincian perolehan nilai setiap penilaian, bobot persentase, serta status ketuntasan KKM.</p>
+              <span class="badge bg-white text-primary fw-semibold mb-2">Informasi Hasil Belajar</span>
+              <h3 class="fw-bold mb-2">Cek Nilai Matematika Siswa</h3>
+              <p class="mb-0 opacity-90">Masukkan <strong>NIS</strong> atau <strong>NISN</strong> Anda pada kolom di bawah untuk melihat rincian nilai setiap penilaian dan status ketuntasan.</p>
             </div>
             <div class="col-md-4 text-md-end mt-3 mt-md-0">
               <div class="bg-white bg-opacity-10 rounded-3 p-3 d-inline-block text-start">
@@ -633,22 +531,16 @@ function renderStudentPortal(container) {
           </div>
 
           <div class="card border-0 shadow mt-4">
-            <div class="card-body p-3">
+            <div class="card-body p-2 p-sm-3">
               <div class="input-group input-group-lg">
                 <span class="input-group-text bg-white border-0"><i class="bi bi-person-badge text-primary"></i></span>
-                <input type="text" id="student-search-input" class="form-control border-0" placeholder="Ketik NIS atau NISN (Contoh: 20261001)..." onkeyup="if(event.key==='Enter') searchStudentResult()" />
+                <input type="text" id="student-search-input" class="form-control border-0" placeholder="Masukkan NIS atau NISN Anda..." onkeyup="if(event.key==='Enter') searchStudentResult()" />
                 <button class="btn btn-primary px-4 fw-semibold" onclick="searchStudentResult()">
                   <i class="bi bi-search me-1"></i> Cek Nilai
                 </button>
               </div>
             </div>
           </div>
-
-          ${sampleStudents.length > 0 ? `
-          <div class="mt-3 d-flex flex-wrap align-items-center gap-2">
-            <small class="opacity-75">Uji Cepat NIS:</small>
-            ${sampleStudents.map(s => `<button class="btn btn-sm btn-outline-light rounded-pill" onclick="document.getElementById('student-search-input').value='${s.nis}';searchStudentResult()">${s.nis} (${s.name.split(' ')[0]})</button>`).join("")}
-          </div>` : ""}
         </div>
 
         <div id="student-result-area"></div>
@@ -665,13 +557,24 @@ function searchStudentResult() {
     return;
   }
 
-  const student = getActiveStudents().find(s => String(s.nis).toLowerCase() === query || String(s.nisn).toLowerCase() === query);
+  const allStudents = getActiveStudents();
+  if (allStudents.length === 0) {
+    resultArea.innerHTML = `
+      <div class="card card-modern p-4 text-center">
+        <i class="bi bi-info-circle fs-1 text-primary mb-2"></i>
+        <h5>Data Nilai Belum Dipublikasikan</h5>
+        <p class="text-muted mb-0">Guru mata pelajaran belum mengunggah data nilai untuk semester ini. Silakan periksa kembali secara berkala.</p>
+      </div>`;
+    return;
+  }
+
+  const student = allStudents.find(s => String(s.nis).toLowerCase() === query || String(s.nisn).toLowerCase() === query);
   if (!student) {
     resultArea.innerHTML = `
       <div class="card card-modern p-4 text-center">
-        <i class="bi bi-emoji-frown fs-1 text-muted mb-2"></i>
+        <i class="bi bi-search fs-1 text-muted mb-2"></i>
         <h5>Data Siswa Tidak Ditemukan</h5>
-        <p class="text-muted mb-0">NIS/NISN <strong>${query}</strong> tidak terdaftar. Pastikan nomor yang dimasukkan benar atau hubungi guru matematika.</p>
+        <p class="text-muted mb-0">NIS/NISN <strong>${query}</strong> tidak ditemukan. Periksa kembali penulisan nomor Anda atau hubungi guru matematika.</p>
       </div>`;
     return;
   }
@@ -797,6 +700,17 @@ function renderDashboard(container) {
   const passPct = students.length ? Math.round((passCount / students.length) * 100) : 0;
 
   container.innerHTML = `
+    ${classes.length === 0 ? `
+      <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+          <strong><i class="bi bi-info-circle me-1"></i>Database Masih Kosong:</strong> Mulai dengan membuat kelas dan bobot penilaian, atau impor data siswa dari Excel.
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-primary" onclick="navigateTo('manage-classes')">1. Buat Kelas & Bobot</button>
+          <button class="btn btn-sm btn-outline-primary" onclick="navigateTo('import-data')">2. Import Siswa Excel</button>
+        </div>
+      </div>` : ""}
+
     <div class="row g-3 mb-4">
       <div class="col-6 col-xl-3">
         <div class="card card-modern p-3 h-100">
@@ -840,7 +754,7 @@ function renderDashboard(container) {
       <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h6 class="fw-bold mb-0">Rekapitulasi Per Kelas</h6>
         <button class="btn btn-sm btn-primary" onclick="navigateTo('input-grades')">
-          <i class="bi bi-pencil-square me-1"></i> Mulai Input Nilai
+          <i class="bi bi-pencil-square me-1"></i> Input Nilai
         </button>
       </div>
       <div class="table-responsive">
@@ -857,7 +771,7 @@ function renderDashboard(container) {
             </tr>
           </thead>
           <tbody>
-            ${classes.map(c => {
+            ${classes.length === 0 ? `<tr><td colspan="7" class="text-center text-muted py-4">Belum ada data kelas.</td></tr>` : classes.map(c => {
               const clsStudents = getActiveStudents(c.id);
               const avg = clsStudents.length
                 ? (clsStudents.reduce((acc, s) => acc + calculateFinalScore(s, c), 0) / clsStudents.length).toFixed(2)
@@ -937,11 +851,11 @@ function renderInputGrades(container) {
           <div class="modal-body">
             <div class="mb-2">
               <label class="form-label small fw-bold">NIS *</label>
-              <input type="text" id="new-std-nis" class="form-control" placeholder="Contoh: 20261099" />
+              <input type="text" id="new-std-nis" class="form-control" placeholder="Nomor Induk Siswa" />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-bold">NISN</label>
-              <input type="text" id="new-std-nisn" class="form-control" placeholder="Contoh: 0081234599" />
+              <input type="text" id="new-std-nisn" class="form-control" placeholder="Nomor Induk Siswa Nasional" />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-bold">Nama Lengkap *</label>
@@ -1233,25 +1147,24 @@ function renderImportData(container) {
 
   container.innerHTML = `
     <div class="row g-4">
-      <!-- IMPORT DATA SISWA -->
       <div class="col-lg-6">
         <div class="card card-modern p-4 h-100">
           <div class="d-flex align-items-center gap-2 mb-2">
             <span class="badge bg-primary">1</span>
             <h5 class="fw-bold mb-0">Import Data Siswa (Excel / CSV)</h5>
           </div>
-          <p class="text-muted small">Unggah daftar siswa baru secara massal. Kolom wajib: <code>NIS</code>, <code>NISN</code>, <code>Nama</code>, <code>JK</code>, dan opsional <code>Kelas</code>.</p>
+          <p class="text-muted small">Unggah daftar siswa baru secara massal. Kolom wajib: <code>NIS</code>, <code>NISN</code>, <code>Nama</code>, <code>JK</code>, dan opsional <code>Kelas</code> (otomatis dibuatkan kelas jika belum ada).</p>
 
           <div class="mb-3">
             <button class="btn btn-outline-success btn-sm" onclick="downloadStudentTemplate()">
-              <i class="bi bi-download me-1"></i> Unduh Template Data Siswa (.xlsx)
+              <i class="bi bi-download me-1"></i> Unduh Template Excel Siswa (.xlsx)
             </button>
           </div>
 
           <div class="mb-3">
             <label class="form-label small fw-bold">Kelas Tujuan Default (jika kolom Kelas di Excel kosong):</label>
             <select id="import-student-target-class" class="form-select">
-              ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClassId ? 'selected' : ''}>${c.name}</option>`).join("")}
+              ${classes.length === 0 ? '<option value="">-- Otomatis buat dari kolom Kelas Excel --</option>' : classes.map(c => `<option value="${c.id}" ${c.id === selectedClassId ? 'selected' : ''}>${c.name}</option>`).join("")}
             </select>
           </div>
 
@@ -1264,7 +1177,6 @@ function renderImportData(container) {
         </div>
       </div>
 
-      <!-- IMPORT NILAI PER KELAS -->
       <div class="col-lg-6">
         <div class="card card-modern p-4 h-100">
           <div class="d-flex align-items-center gap-2 mb-2">
@@ -1281,14 +1193,14 @@ function renderImportData(container) {
           </div>
 
           <div class="mb-3">
-            <button class="btn btn-outline-primary btn-sm" onclick="downloadGradeTemplate()">
+            <button class="btn btn-outline-primary btn-sm" ${classes.length === 0 ? 'disabled' : ''} onclick="downloadGradeTemplate()">
               <i class="bi bi-file-earmark-spreadsheet me-1"></i> Unduh Template Nilai Kelas Ini (.xlsx)
             </button>
           </div>
 
           <div class="mb-3">
             <label class="form-label small fw-bold">Unggah File Nilai Terisi (.xlsx / .xls / .csv):</label>
-            <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="handleImportGradesFile(event)" />
+            <input type="file" class="form-control" ${classes.length === 0 ? 'disabled' : ''} accept=".xlsx,.xls,.csv" onchange="handleImportGradesFile(event)" />
           </div>
 
           <div id="import-grade-preview-area"></div>
@@ -1300,9 +1212,7 @@ function renderImportData(container) {
 
 function downloadStudentTemplate() {
   const wsData = [
-    ["NIS", "NISN", "Nama", "JK", "Kelas"],
-    ["20261010", "0081234510", "Rizky Ramadhan", "L", "X IPA 1"],
-    ["20261011", "0081234511", "Aulia Zahra", "P", "X IPA 1"]
+    ["NIS", "NISN", "Nama", "JK", "Kelas"]
   ];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -1373,6 +1283,27 @@ function commitImportStudents() {
         db.classes.push(foundCls);
       }
       targetClassId = foundCls.id;
+    }
+
+    if (!targetClassId) {
+      let fallbackCls = getActiveClasses()[0];
+      if (!fallbackCls) {
+        fallbackCls = {
+          id: "cls-" + Date.now(),
+          name: "Kelas Umum",
+          kkm: 75,
+          status: "Sementara",
+          assessments: [
+            { id: "a1", name: "Tugas", weight: 30 },
+            { id: "a2", name: "PTS", weight: 30 },
+            { id: "a3", name: "PAS", weight: 40 }
+          ],
+          updated_at: now,
+          deleted_at: null
+        };
+        db.classes.push(fallbackCls);
+      }
+      targetClassId = fallbackCls.id;
     }
 
     const existing = getActiveStudents().find(s => String(s.nis) === item.nis);
@@ -1491,6 +1422,7 @@ function renderManageClasses(container) {
       </button>
     </div>
 
+    ${classes.length === 0 ? `<div class="card card-modern p-5 text-center text-muted">Belum ada kelas terdaftar. Klik tombol <strong>Tambah Kelas Baru</strong> di kanan atas untuk memulai.</div>` : `
     <div class="row g-4">
       ${classes.map(cls => {
         const totalWeight = cls.assessments.reduce((sum, a) => sum + Number(a.weight || 0), 0);
@@ -1541,7 +1473,7 @@ function renderManageClasses(container) {
             </div>
           </div>`;
       }).join("")}
-    </div>
+    </div>`}
   `;
 }
 
@@ -1549,7 +1481,7 @@ function addNewClass() {
   const now = new Date().toISOString();
   db.classes.push({
     id: "cls-" + Date.now(),
-    name: "Kelas Baru " + (getActiveClasses().length + 1),
+    name: "Kelas " + (getActiveClasses().length + 1),
     kkm: 75,
     status: "Sementara",
     assessments: [
@@ -1622,20 +1554,20 @@ function renderExportErapor(container) {
           <h5 class="fw-bold mb-3"><i class="bi bi-file-earmark-excel text-success me-2"></i>Pengaturan Ekspor E-Rapor</h5>
           <div class="mb-3">
             <label class="form-label small fw-bold">Pilih Kelas yang Diekspor:</label>
-            <select id="export-class-select" class="form-select" onchange="renderCurrentView()">
+            <select id="export-class-select" class="form-select">
               <option value="ALL">Semua Kelas (Multi-Sheet)</option>
               ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClassId ? 'selected' : ''}>${c.name} (${c.status})</option>`).join("")}
             </select>
           </div>
           <div class="form-check form-switch mb-3">
             <input class="form-check-input" type="checkbox" id="export-round-toggle" checked />
-            <label class="form-check-label small" for="export-round-toggle">Bulatkan Nilai Akhir ke Bilangan Bulat (Standar E-Rapor Kemendikbud)</label>
+            <label class="form-check-label small" for="export-round-toggle">Bulatkan Nilai Akhir ke Bilangan Bulat (Standar E-Rapor)</label>
           </div>
           <div class="d-grid gap-2">
-            <button class="btn btn-success btn-lg" onclick="downloadExcelErapor('erapor')">
+            <button class="btn btn-success btn-lg" ${classes.length === 0 ? 'disabled' : ''} onclick="downloadExcelErapor('erapor')">
               <i class="bi bi-download me-2"></i> Unduh Format Siap Salin E-Rapor (.xlsx)
             </button>
-            <button class="btn btn-outline-primary" onclick="downloadExcelErapor('leger')">
+            <button class="btn btn-outline-primary" ${classes.length === 0 ? 'disabled' : ''} onclick="downloadExcelErapor('leger')">
               <i class="bi bi-table me-2"></i> Unduh Leger Lengkap Semua Komponen (.xlsx)
             </button>
           </div>
@@ -1881,5 +1813,4 @@ function saveSettings() {
   showToast("Pengaturan berhasil diperbarui!", "success");
 }
 
-// Inisialisasi saat halaman dimuat
 window.addEventListener("DOMContentLoaded", initStorage);
