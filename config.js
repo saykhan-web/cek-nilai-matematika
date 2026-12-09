@@ -1,7 +1,6 @@
 /**
- * Konfigurasi Supabase untuk Paket Online (GitHub Pages / Vercel / Netlify)
- * Isi URL dan Anon Public Key dari Dashboard Supabase -> Settings -> API.
- * Anda juga dapat mengisinya langsung melalui menu "Sinkronisasi 2-Arah" di aplikasi.
+ * Konfigurasi Supabase untuk Paket Online (GitHub Pages)
+ * Isi URL dan Anon Public Key dari Dashboard Supabase -> Project Settings -> Data API.
  */
 const SUPABASE_CONFIG = {
   url: "https://sqjohyuczvrichfmqdfs.supabase.co",
