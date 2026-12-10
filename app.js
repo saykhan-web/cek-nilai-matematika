@@ -4,11 +4,11 @@
  * - Tanpa data dummy/demo bawaan
  * - Tampilan awal khusus Portal Cek Nilai Siswa (Menu Guru tersembunyi sampai login PIN)
  * - Mendukung Sub-Penilaian per Komponen Bobot (misal: Ulangan 1, Ulangan 2, Tugas 1, dst. -> Rata-rata otomatis)
- * - Mendukung Impor Rekap Kehadiran (.xls / .xlsx / .csv) -> Otomatis dikonversi skala 100 berdasarkan Hadir Tertinggi di Kelas ke Nilai Sikap
+ * - Mendukung Impor Rekap Kehadiran (.xls HTML / .xls Biner / .xlsx / .csv) -> Otomatis dikonversi skala 100 ke Sikap
  * - Mendukung Sinkronisasi 2-Arah (Offline Laragon <-> Online Supabase)
  */
 
-const APP_MODE = "supabase"; // 'supabase' atau 'laragon'
+const APP_MODE = "supabase";
 const LOCAL_STORAGE_KEY = "mathgrade_prod_v1_supabase";
 
 let db = {
@@ -31,7 +31,7 @@ let db = {
 let currentView = "student-portal";
 let isTeacherUnlocked = false;
 let selectedClassId = null;
-let inputSubMode = "matrix"; // 'matrix' | 'single'
+let inputSubMode = "matrix";
 let selectedStudentIndex = 0;
 let importStudentPreview = [];
 let importGradePreview = [];
@@ -592,7 +592,7 @@ function renderCurrentView() {
 }
 
 // ==============================================================================
-// 1. PORTAL CEK NILAI SISWA (DENGAN RINCIAN TIAP PENILAIAN & RATA-RATA)
+// 1. PORTAL CEK NILAI SISWA
 // ==============================================================================
 function renderStudentPortal(container) {
   container.innerHTML = `
@@ -1285,7 +1285,7 @@ function deleteStudent(studentId) {
 }
 
 // ==============================================================================
-// 4. IMPORT DATA SISWA, IMPORT NILAI & KONVERSI KEHADIRAN KE NILAI SIKAP
+// 4. IMPORT DATA SISWA, IMPORT NILAI & KONVERSI KEHADIRAN KE SIKAP
 // ==============================================================================
 function renderImportData(container) {
   const classes = getActiveClasses();
@@ -1355,19 +1355,19 @@ function renderImportData(container) {
         </div>
       </div>
 
-      <!-- KARTU 3: IMPORT REKAP KEHADIRAN -> KONVERSI SKALA 100 KE NILAI SIKAP -->
+      <!-- KARTU 3: IMPORT REKAP KEHADIRAN -> KONVERSI SKALA 100 KE SIKAP -->
       <div class="col-12">
         <div class="card card-modern p-4 border-start border-4 border-warning">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <div class="d-flex align-items-center gap-2">
               <span class="badge bg-warning text-dark">3</span>
-              <h5 class="fw-bold mb-0">Import Rekap Kehadiran → Konversi Skala 100 (Nilai Sikap / Kedisiplinan)</h5>
+              <h5 class="fw-bold mb-0">Import Rekap Kehadiran → Konversi Skala 100 (Sikap / Kedisiplinan)</h5>
             </div>
             <span class="badge bg-primary-subtle text-primary">Rumus: (Hadir Siswa ÷ Hadir Terbanyak di Kelasnya) × 100</span>
           </div>
           <p class="text-muted small mb-3">
             Unggah file <code>Data_Rekap_Absensi_Siswa_Semua_Kelas.xls</code> (atau <code>.xlsx/.csv</code>) yang memiliki kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code>.
-            Sistem otomatis mencari jumlah hadir tertinggi di masing-masing kelas sebagai pembagi, mengonversinya ke skala 0–100, serta memasukkannya ke komponen <strong>Nilai Sikap</strong> (item <em>Kehadiran / Kedisiplinan</em>).
+            Sistem otomatis mencari jumlah hadir tertinggi di masing-masing kelas sebagai pembagi, mengonversinya ke skala 0–100, serta memasukkannya ke komponen <strong>Sikap</strong>.
           </p>
 
           <div class="row g-3 align-items-end mb-3">
@@ -1377,7 +1377,7 @@ function renderImportData(container) {
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-bold">Nama Komponen Tujuan:</label>
-              <input type="text" id="att-target-component" class="form-control" value="Nilai Sikap" />
+              <input type="text" id="att-target-component" class="form-control" value="Sikap" />
             </div>
             <div class="col-md-3">
               <label class="form-label small fw-bold">Nama Sub-Penilaian:</label>
@@ -1392,42 +1392,76 @@ function renderImportData(container) {
   `;
 }
 
+function parseMatrixToRows(matrix) {
+  let headerRowIdx = -1;
+  let colMap = {};
+
+  for (let i = 0; i < Math.min(matrix.length, 30); i++) {
+    const row = (matrix[i] || []).map(c => String(c ?? "").trim().toLowerCase());
+    const idxNis = row.findIndex(c => c === "nis" || c === "no induk" || c === "nomor induk");
+    const idxNama = row.findIndex(c => c.includes("nama"));
+    const idxKelas = row.findIndex(c => c.includes("kelas") || c === "rombel");
+    const idxHadir = row.findIndex(c => c === "hadir" || c === "h" || c.includes("kehadiran"));
+
+    if (idxNis !== -1 && idxNama !== -1 && idxKelas !== -1 && idxHadir !== -1) {
+      headerRowIdx = i;
+      colMap = {
+        nis: idxNis,
+        nama: idxNama,
+        kelas: idxKelas,
+        hadir: idxHadir,
+        sakit: row.findIndex(c => c === "sakit" || c === "s"),
+        izin: row.findIndex(c => c === "izin" || c === "i"),
+        alpa: row.findIndex(c => c === "alpa" || c === "alpha" || c === "a")
+      };
+      break;
+    }
+  }
+
+  if (headerRowIdx === -1) return [];
+
+  const result = [];
+  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+    const row = matrix[r] || [];
+    const nis = String(row[colMap.nis] ?? "").trim();
+    const name = String(row[colMap.nama] ?? "").trim();
+    const className = String(row[colMap.kelas] ?? "").trim();
+    if (!nis || !name || !className) continue;
+    if (nis.toLowerCase() === "nis" || name.toLowerCase().includes("nama siswa")) continue;
+
+    result.push({
+      nis,
+      name,
+      className,
+      hadir: Number(row[colMap.hadir] ?? 0) || 0,
+      sakit: colMap.sakit !== -1 ? (Number(row[colMap.sakit] ?? 0) || 0) : 0,
+      izin: colMap.izin !== -1 ? (Number(row[colMap.izin] ?? 0) || 0) : 0,
+      alpa: colMap.alpa !== -1 ? (Number(row[colMap.alpa] ?? 0) || 0) : 0
+    });
+  }
+  return result;
+}
+
 function handleImportAttendanceFile(e) {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = function(evt) {
-    let rows = [];
     const content = evt.target.result;
+    let matrix = [];
 
-    // Mendukung file .xls berformat HTML Table (seperti ekspor sistem absensi sekolah) maupun biner Excel
     if (typeof content === "string" && content.trim().startsWith("<")) {
       const parser = new DOMParser();
       const doc = parser.parseFromString(content, "text/html");
       const trs = Array.from(doc.querySelectorAll("table tr"));
-      if (trs.length > 1) {
-        const headers = Array.from(trs[0].querySelectorAll("th,td")).map(td => td.textContent.trim());
-        rows = trs.slice(1).map(tr => {
-          const cells = Array.from(tr.querySelectorAll("td,th")).map(td => td.textContent.trim());
-          const obj = {};
-          headers.forEach((h, i) => { obj[h] = cells[i] ?? ""; });
-          return obj;
-        });
-      }
+      matrix = trs.map(tr => Array.from(tr.querySelectorAll("th,td")).map(td => td.textContent.trim()));
     } else {
       const wb = XLSX.read(content, { type: "binary" });
-      rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
     }
 
-    const parsed = rows.map(r => ({
-      nis: String(r.NIS || r.nis || "").trim(),
-      name: String(r["Nama Siswa"] || r.Nama || r.NAMA || r.name || "").trim(),
-      className: String(r.Kelas || r.KELAS || r.class || "").trim(),
-      hadir: Number(r.Hadir ?? r.HADIR ?? r.hadir ?? 0),
-      sakit: Number(r.Sakit ?? r.SAKIT ?? 0),
-      izin: Number(r.Izin ?? r.IZIN ?? 0),
-      alpa: Number(r.Alpa ?? r.ALPA ?? 0)
-    })).filter(r => r.nis && r.name && r.className);
+    const parsed = parseMatrixToRows(matrix);
 
     if (parsed.length === 0) {
       document.getElementById("import-attendance-preview-area").innerHTML =
@@ -1435,7 +1469,6 @@ function handleImportAttendanceFile(e) {
       return;
     }
 
-    // Hitung jumlah Hadir paling banyak di masing-masing kelas
     const maxHadirPerKelas = {};
     parsed.forEach(item => {
       const k = item.className;
@@ -1491,33 +1524,51 @@ function handleImportAttendanceFile(e) {
         </table>
       </div>
       <button class="btn btn-warning fw-bold w-100" onclick="commitImportAttendance()">
-        <i class="bi bi-check2-circle me-1"></i> Terapkan Nilai Kehadiran ke Komponen Nilai Sikap (${importAttendancePreview.length} Siswa)
+        <i class="bi bi-check2-circle me-1"></i> Terapkan Nilai Kehadiran ke Komponen Sikap (${importAttendancePreview.length} Siswa)
       </button>
     `;
   };
   reader.readAsBinaryString(file);
 }
 
+function normalizeClassKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/^kelas\s+/i, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function normalizeNisKey(nis) {
+  return String(nis || "").trim().replace(/\s+/g, "");
+}
+
 function commitImportAttendance() {
   if (importAttendancePreview.length === 0) return;
-  const compName = (document.getElementById("att-target-component").value || "Nilai Sikap").trim();
+  const compName = (document.getElementById("att-target-component").value || "Sikap").trim();
   const itemName = (document.getElementById("att-target-item").value || "Kehadiran").trim();
   const now = new Date().toISOString();
   let updatedCount = 0;
 
   importAttendancePreview.forEach(row => {
-    // 1. Cari atau buat kelas otomatis jika belum ada
-    let cls = getActiveClasses().find(c => c.name.toLowerCase() === row.className.toLowerCase());
+    const rowClassKey = normalizeClassKey(row.className);
+    const rowNisKey = normalizeNisKey(row.nis);
+
+    let cls = getActiveClasses().find(c => normalizeClassKey(c.name) === rowClassKey);
+    let student = getActiveStudents().find(s => normalizeNisKey(s.nis) === rowNisKey);
+    if (!cls && student) {
+      cls = getActiveClasses().find(c => c.id === student.class_id);
+    }
+
     if (!cls) {
       cls = {
         id: "cls-" + Date.now() + "-" + Math.floor(Math.random() * 10000),
-        name: row.className,
+        name: "Kelas " + row.className,
         kkm: 75,
         status: "Sementara",
         assessments: [
-          { id: "k_uh", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
+          { id: "k_uh", name: "Ulangan", weight: 30, items: ["UH 1", "UH 2"] },
           { id: "k_tgs", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
-          { id: "k_sum", name: "PTS / PAS", weight: 30, items: ["PTS", "PAS"] },
+          { id: "k_sum", name: "ASAS", weight: 30, items: ["ASAS"] },
           { id: "k_sikap", name: compName, weight: 10, items: [itemName] }
         ],
         updated_at: now,
@@ -1526,28 +1577,32 @@ function commitImportAttendance() {
       db.classes.push(cls);
     }
 
-    // 2. Pastikan komponen Nilai Sikap & item Kehadiran tersedia di kelas tersebut
-    let comp = cls.assessments.find(a => a.name.toLowerCase() === compName.toLowerCase());
+    const targetCompLower = compName.toLowerCase();
+    let comp = cls.assessments.find(a => {
+      const aLower = a.name.toLowerCase().trim();
+      return aLower === targetCompLower ||
+        (targetCompLower.includes("sikap") && aLower.includes("sikap"));
+    });
+
     if (!comp) {
       comp = {
         id: "cmp-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
         name: compName,
-        weight: 0, // Guru dapat menyesuaikan bobot di menu Kelas & Bobot agar total 100%
+        weight: 0,
         items: [itemName]
       };
       cls.assessments.push(comp);
       cls.updated_at = now;
     }
+
     ensureAssessmentItems(comp);
-    let itemIdx = comp.items.findIndex(it => it.toLowerCase() === itemName.toLowerCase());
+    let itemIdx = comp.items.findIndex(it => it.toLowerCase().trim() === itemName.toLowerCase());
     if (itemIdx === -1) {
       comp.items.push(itemName);
       itemIdx = comp.items.length - 1;
       cls.updated_at = now;
     }
 
-    // 3. Cari atau buat data siswa
-    let student = getActiveStudents().find(s => String(s.nis) === row.nis);
     if (!student) {
       student = {
         id: "std-" + Date.now() + "-" + Math.floor(Math.random() * 100000),
@@ -1573,14 +1628,12 @@ function commitImportAttendance() {
   });
 
   persistAllToBackend();
-  showToast(`Berhasil mengonversi & menyimpan nilai kehadiran ${updatedCount} siswa ke "${compName} (${itemName})"!`, "success");
-  navigateTo("manage-classes");
+  showToast(`Berhasil mengonversi & menyimpan nilai kehadiran ${updatedCount} siswa ke komponen Sikap!`, "success");
+  navigateTo("input-grades");
 }
 
 function downloadStudentTemplate() {
-  const wsData = [
-    ["NIS", "NISN", "Nama", "JK", "Kelas"]
-  ];
+  const wsData = [["NIS", "NISN", "Nama", "JK", "Kelas"]];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(wsData);
   XLSX.utils.book_append_sheet(wb, ws, "Template_Siswa");
@@ -1643,7 +1696,7 @@ function commitImportStudents() {
             { id: "a1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
             { id: "a2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
             { id: "a3", name: "PTS / PAS", weight: 30, items: ["PTS", "PAS"] },
-            { id: "a4", name: "Nilai Sikap", weight: 10, items: ["Kehadiran"] }
+            { id: "a4", name: "Sikap", weight: 10, items: ["Kehadiran"] }
           ],
           updated_at: now,
           deleted_at: null
@@ -1665,7 +1718,7 @@ function commitImportStudents() {
             { id: "a1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
             { id: "a2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
             { id: "a3", name: "PTS / PAS", weight: 30, items: ["PTS", "PAS"] },
-            { id: "a4", name: "Nilai Sikap", weight: 10, items: ["Kehadiran"] }
+            { id: "a4", name: "Sikap", weight: 10, items: ["Kehadiran"] }
           ],
           updated_at: now,
           deleted_at: null
@@ -1804,7 +1857,7 @@ function renderManageClasses(container) {
   const classes = getActiveClasses();
   container.innerHTML = `
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <p class="text-muted mb-0">Atur komponen pembobotan (total tepat <strong>100%</strong>) dan daftar sub-penilaian di dalam setiap komponen (misal: <em>UH 1, UH 2, Nilai Sikap: Kehadiran & Keaktifan</em> — diambil rata-ratanya).</p>
+      <p class="text-muted mb-0">Atur komponen pembobotan (total tepat <strong>100%</strong>) dan daftar sub-penilaian di dalam setiap komponen (misal: <em>UH 1, UH 2, Sikap: Kehadiran & Keaktifan</em> — diambil rata-ratanya).</p>
       <button class="btn btn-primary" onclick="addNewClass()">
         <i class="bi bi-plus-circle me-1"></i> Tambah Kelas Baru
       </button>
@@ -1841,7 +1894,7 @@ function renderManageClasses(container) {
                   return `
                     <div class="border rounded-3 p-2.5 mb-2 bg-light bg-opacity-50">
                       <div class="d-flex align-items-center gap-2 mb-2">
-                        <input type="text" class="form-control form-control-sm fw-bold" value="${a.name}" placeholder="Nama Komponen (misal: Ulangan / Nilai Sikap)" onchange="updateAssessment('${cls.id}', ${idx}, 'name', this.value)" />
+                        <input type="text" class="form-control form-control-sm fw-bold" value="${a.name}" placeholder="Nama Komponen (misal: Ulangan / Sikap)" onchange="updateAssessment('${cls.id}', ${idx}, 'name', this.value)" />
                         <div class="input-group input-group-sm" style="width:120px;">
                           <input type="number" class="form-control text-center fw-bold" value="${a.weight}" onchange="updateAssessment('${cls.id}', ${idx}, 'weight', Number(this.value))" />
                           <span class="input-group-text">%</span>
@@ -1894,7 +1947,7 @@ function addNewClass() {
       { id: "k1", name: "Ulangan Harian", weight: 30, items: ["UH 1", "UH 2"] },
       { id: "k2", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
       { id: "k3", name: "PTS / PAS", weight: 30, items: ["PTS", "PAS"] },
-      { id: "k4", name: "Nilai Sikap", weight: 10, items: ["Kehadiran", "Keaktifan"] }
+      { id: "k4", name: "Sikap", weight: 10, items: ["Kehadiran", "Keaktifan"] }
     ],
     updated_at: now,
     deleted_at: null
