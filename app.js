@@ -2611,8 +2611,8 @@ function renderGradeConversion(container) {
         <div class="card card-modern p-4 h-100">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
-              <h5 class="fw-bold mb-0">Pratinjau Hasil Konversi (Urut Abjad A–Z)</h5>
-              <small class="text-muted">Perbandingan Nilai Akhir Murni dengan Nilai Hasil Konversi sebelum disimpan.</small>
+              <h5 class="fw-bold mb-0">Pratinjau Hasil Konversi (Urut Peringkat Nilai Tertinggi → Terendah)</h5>
+              <small class="text-muted">Diurutkan berdasarkan peringkat nilai hasil konversi sebelum disimpan.</small>
             </div>
             <span class="badge bg-warning text-dark px-3 py-2" id="conv-preview-count">0 Siswa</span>
           </div>
@@ -2623,9 +2623,9 @@ function renderGradeConversion(container) {
             <table class="table table-sm table-bordered table-hover align-middle mb-0">
               <thead class="table-light sticky-top">
                 <tr>
-                  <th class="text-center" style="width:45px;">No</th>
+                  <th class="text-center" style="width:70px;">Peringkat</th>
                   <th>Kelas</th>
-                  <th>Nama Siswa (A–Z)</th>
+                  <th>Nama Siswa</th>
                   <th class="text-center">Nilai Akhir Murni</th>
                   <th class="text-center bg-warning-subtle">Hasil Konversi</th>
                   <th class="text-center">Selisih</th>
@@ -2763,9 +2763,10 @@ function calculateConversionPreview() {
     statsBadgesHtml = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gabungan ${classes.length} Kelas (${records.length} Siswa): Asal <strong>${cohortMin.toFixed(2)}–${cohortMax.toFixed(2)}</strong> → Target <strong>${targetMin}–${targetMax}</strong></span>`;
   }
 
-  // Sort alphabetically by class name then student name (A-Z)
+  // Sort by converted score descending (highest rank first), then raw score, then name A-Z
   convPreviewList.sort((a, b) =>
-    a.cls.name.localeCompare(b.cls.name, "id", { sensitivity: "base" }) ||
+    (b.converted - a.converted) ||
+    (b.rawFinal - a.rawFinal) ||
     a.student.name.localeCompare(b.student.name, "id", { sensitivity: "base" })
   );
 
@@ -2776,9 +2777,11 @@ function calculateConversionPreview() {
     const diff = item.converted - item.rawFinal;
     const diffStr = (diff >= 0 ? "+" : "") + diff.toFixed(2);
     const diffClass = diff > 0 ? "text-success" : (diff < 0 ? "text-danger" : "text-muted");
+    const rankNum = idx + 1;
+    const rankBadge = rankNum === 1 ? 'bg-warning text-dark' : (rankNum === 2 ? 'bg-secondary text-white' : (rankNum === 3 ? 'bg-info text-dark' : 'bg-light text-dark border'));
     return `
       <tr>
-        <td class="text-center text-muted">${idx + 1}</td>
+        <td class="text-center"><span class="badge ${rankBadge}">#${rankNum}</span></td>
         <td><span class="badge bg-secondary-subtle text-dark">${item.cls.name}</span></td>
         <td class="fw-semibold">${item.student.name}</td>
         <td class="text-center fw-semibold">${item.rawFinal.toFixed(2)}</td>
