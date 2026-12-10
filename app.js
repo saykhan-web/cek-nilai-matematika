@@ -1447,16 +1447,27 @@ function handleImportAttendanceFile(e) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = function(evt) {
-    const content = evt.target.result;
+    const buffer = evt.target.result;
+    const bytes = new Uint8Array(buffer);
     let matrix = [];
 
-    if (typeof content === "string" && content.trim().startsWith("<")) {
+    let textPreview = "";
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+      textPreview = new TextDecoder("utf-16le").decode(buffer);
+    } else if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+      textPreview = new TextDecoder("utf-16be").decode(buffer);
+    } else {
+      textPreview = new TextDecoder("utf-8").decode(buffer);
+    }
+
+    const trimmedLower = textPreview.replace(/^﻿/, "").trim().toLowerCase();
+    if (trimmedLower.startsWith("<") || trimmedLower.includes("<table")) {
       const parser = new DOMParser();
-      const doc = parser.parseFromString(content, "text/html");
-      const trs = Array.from(doc.querySelectorAll("table tr"));
+      const doc = parser.parseFromString(textPreview, "text/html");
+      const trs = Array.from(doc.querySelectorAll("tr"));
       matrix = trs.map(tr => Array.from(tr.querySelectorAll("th,td")).map(td => td.textContent.trim()));
     } else {
-      const wb = XLSX.read(content, { type: "binary" });
+      const wb = XLSX.read(buffer, { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
       matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
     }
@@ -1464,8 +1475,12 @@ function handleImportAttendanceFile(e) {
     const parsed = parseMatrixToRows(matrix);
 
     if (parsed.length === 0) {
+      const sampleRow = (matrix.find(r => r && r.length > 2) || []).join(" | ");
       document.getElementById("import-attendance-preview-area").innerHTML =
-        `<div class="alert alert-danger py-2 small">Tidak ditemukan kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code> yang valid.</div>`;
+        `<div class="alert alert-danger py-2 small">
+          <div>Tidak ditemukan kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code> yang valid.</div>
+          ${sampleRow ? `<div class="mt-1 text-muted">Baris terdeteksi: <code>${sampleRow.slice(0, 120)}</code></div>` : ""}
+        </div>`;
       return;
     }
 
@@ -1528,7 +1543,7 @@ function handleImportAttendanceFile(e) {
       </button>
     `;
   };
-  reader.readAsBinaryString(file);
+  reader.readAsArrayBuffer(file);
 }
 
 function normalizeClassKey(name) {
