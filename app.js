@@ -3,6 +3,8 @@
  * Mode Paket: SUPABASE
  * - Tanpa data dummy/demo bawaan
  * - Tampilan awal khusus Portal Cek Nilai Siswa (Menu Guru tersembunyi sampai login PIN)
+ * - Nama siswa otomatis diurutkan sesuai abjad (A-Z) di seluruh tampilan & ekspor
+ * - Menu "Siswa & Rekap Nilai" dengan filter kelas, pencarian, tombol Edit (langsung ke Input Nilai siswa tsb), serta tombol pintas ke Import Nilai
  * - Mendukung Sub-Penilaian per Komponen Bobot (misal: Ulangan 1, Ulangan 2, Tugas 1, dst. -> Rata-rata otomatis)
  * - Mendukung Impor Rekap Kehadiran (.xls HTML / .xls Biner / .xlsx / .csv) -> Otomatis dikonversi skala 100 ke Sikap
  * - Mendukung Sinkronisasi 2-Arah (Offline Laragon <-> Online Supabase)
@@ -31,6 +33,8 @@ let db = {
 let currentView = "student-portal";
 let isTeacherUnlocked = false;
 let selectedClassId = null;
+let recapClassFilter = "ALL";
+let recapSearchQuery = "";
 let inputSubMode = "matrix";
 let selectedStudentIndex = 0;
 let importStudentPreview = [];
@@ -426,14 +430,18 @@ function quickSyncAction() {
 }
 
 // ==============================================================================
-// HELPER KALKULASI NILAI MATEMATIKA (RATA-RATA KOMPONEN x BOBOT)
+// HELPER KALKULASI & PENGURUTAN ABJAD (A-Z)
 // ==============================================================================
 function getActiveClasses() {
-  return db.classes.filter(c => !c.deleted_at);
+  return db.classes
+    .filter(c => !c.deleted_at)
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id", { sensitivity: "base" }));
 }
 
 function getActiveStudents(classId = null) {
-  return db.students.filter(s => !s.deleted_at && (!classId || s.class_id === classId));
+  return db.students
+    .filter(s => !s.deleted_at && (!classId || s.class_id === classId))
+    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "id", { sensitivity: "base" }));
 }
 
 function calculateFinalScore(student, cls) {
@@ -570,6 +578,7 @@ function renderCurrentView() {
   const titles = {
     "student-portal": "Portal Cek Nilai Matematika",
     "dashboard": "Dashboard & Statistik Guru",
+    "student-recap": "Daftar Siswa & Rekapitulasi Nilai (A–Z)",
     "input-grades": "Input & Kelola Nilai Siswa",
     "import-data": "Import Data Siswa, Nilai & Kehadiran",
     "manage-classes": "Kelola Kelas, Sub-Penilaian & Bobot (100%)",
@@ -582,6 +591,7 @@ function renderCurrentView() {
   switch (currentView) {
     case "student-portal": renderStudentPortal(container); break;
     case "dashboard": renderDashboard(container); break;
+    case "student-recap": renderStudentRecap(container); break;
     case "input-grades": renderInputGrades(container); break;
     case "import-data": renderImportData(container); break;
     case "manage-classes": renderManageClasses(container); break;
@@ -849,9 +859,14 @@ function renderDashboard(container) {
     <div class="card card-modern">
       <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h6 class="fw-bold mb-0">Rekapitulasi Per Kelas</h6>
-        <button class="btn btn-sm btn-primary" onclick="navigateTo('input-grades')">
-          <i class="bi bi-pencil-square me-1"></i> Input Nilai
-        </button>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-primary" onclick="navigateTo('student-recap')">
+            <i class="bi bi-people-fill me-1"></i> Lihat Rekap Siswa
+          </button>
+          <button class="btn btn-sm btn-primary" onclick="navigateTo('input-grades')">
+            <i class="bi bi-pencil-square me-1"></i> Input Nilai
+          </button>
+        </div>
       </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -894,6 +909,207 @@ function renderDashboard(container) {
       </div>
     </div>
   `;
+}
+
+// ==============================================================================
+// 2B. MENU SISWA & REKAP NILAI (URUT ABJAD A-Z + PINTASAN EDIT KE INPUT / IMPORT)
+// ==============================================================================
+function renderStudentRecap(container) {
+  const classes = getActiveClasses();
+  if (recapClassFilter !== "ALL" && !classes.find(c => c.id === recapClassFilter)) {
+    recapClassFilter = "ALL";
+  }
+
+  let filteredStudents = recapClassFilter === "ALL"
+    ? getActiveStudents()
+    : getActiveStudents(recapClassFilter);
+
+  if (recapSearchQuery.trim()) {
+    const q = recapSearchQuery.trim().toLowerCase();
+    filteredStudents = filteredStudents.filter(s =>
+      String(s.name || "").toLowerCase().includes(q) ||
+      String(s.nis || "").toLowerCase().includes(q) ||
+      String(s.nisn || "").toLowerCase().includes(q)
+    );
+  }
+
+  const selectedCls = recapClassFilter !== "ALL" ? classes.find(c => c.id === recapClassFilter) : null;
+
+  container.innerHTML = `
+    <div class="card card-modern p-3 mb-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Filter Kelas:</label>
+          <select class="form-select fw-semibold" onchange="recapClassFilter=this.value; renderCurrentView()">
+            <option value="ALL" ${recapClassFilter === 'ALL' ? 'selected' : ''}>Semua Kelas (${getActiveStudents().length} Siswa)</option>
+            ${classes.map(c => `<option value="${c.id}" ${recapClassFilter === c.id ? 'selected' : ''}>${c.name} (${getActiveStudents(c.id).length} Siswa)</option>`).join("")}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-bold text-muted mb-1">Cari Nama / NIS / NISN:</label>
+          <div class="input-group">
+            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+            <input type="text" class="form-control" placeholder="Ketik nama atau NIS..." value="${recapSearchQuery}" oninput="recapSearchQuery=this.value; updateRecapTableOnly()" />
+          </div>
+        </div>
+        <div class="col-md-5 d-flex flex-wrap justify-content-md-end gap-2 mt-2 mt-md-0">
+          <button class="btn btn-primary" onclick="goToInputFromRecap()">
+            <i class="bi bi-pencil-square me-1"></i> Input Nilai Kelas
+          </button>
+          <button class="btn btn-outline-success" onclick="goToImportFromRecap()">
+            <i class="bi bi-file-earmark-arrow-up me-1"></i> Import Nilai
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-modern">
+      <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h6 class="fw-bold mb-0">Rekap Nilai Siswa (Urut Abjad A–Z)</h6>
+          <small class="text-muted">Menampilkan <strong>${filteredStudents.length}</strong> siswa. Klik tombol <strong>Edit Nilai</strong> pada baris siswa untuk langsung mengubah nilainya.</small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary px-3 py-2">Urutan: Nama A → Z</span>
+      </div>
+      <div class="table-responsive" id="recap-table-container">
+        ${buildRecapTableHtml(filteredStudents, classes, selectedCls)}
+      </div>
+    </div>
+  `;
+}
+
+function updateRecapTableOnly() {
+  const classes = getActiveClasses();
+  let filteredStudents = recapClassFilter === "ALL"
+    ? getActiveStudents()
+    : getActiveStudents(recapClassFilter);
+
+  if (recapSearchQuery.trim()) {
+    const q = recapSearchQuery.trim().toLowerCase();
+    filteredStudents = filteredStudents.filter(s =>
+      String(s.name || "").toLowerCase().includes(q) ||
+      String(s.nis || "").toLowerCase().includes(q) ||
+      String(s.nisn || "").toLowerCase().includes(q)
+    );
+  }
+  const selectedCls = recapClassFilter !== "ALL" ? classes.find(c => c.id === recapClassFilter) : null;
+  const tableContainer = document.getElementById("recap-table-container");
+  if (tableContainer) {
+    tableContainer.innerHTML = buildRecapTableHtml(filteredStudents, classes, selectedCls);
+  }
+}
+
+function buildRecapTableHtml(students, classes, selectedCls) {
+  if (students.length === 0) {
+    return `<div class="p-5 text-center text-muted">Tidak ada data siswa yang cocok dengan filter saat ini.</div>`;
+  }
+
+  const assessmentsHeader = selectedCls
+    ? selectedCls.assessments.map(a => `<th class="text-center">${a.name}<br><small class="text-muted fw-normal">(${a.weight}%)</small></th>`).join("")
+    : `<th class="text-center">Rincian Rata-Rata Komponen</th>`;
+
+  return `
+    <table class="table table-hover table-bordered align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="text-center" style="width:50px;">No</th>
+          <th>NIS / NISN</th>
+          <th>Nama Siswa (A–Z)</th>
+          <th>Kelas</th>
+          ${assessmentsHeader}
+          <th class="text-center bg-light">Nilai Akhir</th>
+          <th class="text-center bg-light">Predikat</th>
+          <th class="text-center bg-light">Status</th>
+          <th class="text-center" style="width:170px;">Aksi Edit</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${students.map((s, idx) => {
+          const cls = classes.find(c => c.id === s.class_id);
+          const finalSc = cls ? calculateFinalScore(s, cls) : 0;
+          const kkm = cls ? cls.kkm : 75;
+          const pred = getPredicate(finalSc, kkm);
+          const tuntas = finalSc >= kkm;
+
+          let compCells = "";
+          if (selectedCls) {
+            compCells = selectedCls.assessments.map(a => {
+              const avg = calculateComponentAverage(s, a);
+              return `<td class="text-center fw-semibold">${avg.toFixed(1)}</td>`;
+            }).join("");
+          } else if (cls) {
+            const badges = cls.assessments.map(a => {
+              const avg = calculateComponentAverage(s, a);
+              return `<span class="badge bg-light text-dark border me-1 mb-1">${a.name}: <strong>${avg.toFixed(1)}</strong></span>`;
+            }).join("");
+            compCells = `<td>${badges}</td>`;
+          } else {
+            compCells = `<td class="text-muted small">-</td>`;
+          }
+
+          return `
+            <tr>
+              <td class="text-center text-muted">${idx + 1}</td>
+              <td>
+                <div class="fw-semibold">${s.nis}</div>
+                <small class="text-muted">${s.nisn || '-'}</small>
+              </td>
+              <td class="fw-bold text-dark">${s.name}</td>
+              <td><span class="badge bg-secondary-subtle text-dark">${cls ? cls.name : '-'}</span></td>
+              ${compCells}
+              <td class="text-center fw-bold fs-6 text-primary">${finalSc.toFixed(2)}</td>
+              <td class="text-center"><span class="badge ${pred.badge}">${pred.grade}</span></td>
+              <td class="text-center">
+                <span class="badge ${tuntas ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}">${tuntas ? 'Tuntas' : 'Remedial'}</span>
+              </td>
+              <td class="text-center">
+                <div class="btn-group btn-group-sm">
+                  <button class="btn btn-primary" title="Edit Nilai Siswa Ini" onclick="editSingleStudentFromRecap('${s.id}', '${s.class_id}')">
+                    <i class="bi bi-pencil-square me-1"></i> Edit
+                  </button>
+                  <button class="btn btn-outline-success" title="Import Nilai Kelas Ini" onclick="importClassFromRecap('${s.class_id}')">
+                    <i class="bi bi-upload"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>`;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function editSingleStudentFromRecap(studentId, classId) {
+  if (classId) {
+    selectedClassId = classId;
+  }
+  const classStudents = getActiveStudents(selectedClassId);
+  const idx = classStudents.findIndex(s => s.id === studentId);
+  selectedStudentIndex = idx >= 0 ? idx : 0;
+  inputSubMode = "single";
+  navigateTo("input-grades");
+}
+
+function importClassFromRecap(classId) {
+  if (classId) {
+    selectedClassId = classId;
+  }
+  navigateTo("import-data");
+}
+
+function goToInputFromRecap() {
+  if (recapClassFilter !== "ALL") {
+    selectedClassId = recapClassFilter;
+  }
+  inputSubMode = "matrix";
+  navigateTo("input-grades");
+}
+
+function goToImportFromRecap() {
+  if (recapClassFilter !== "ALL") {
+    selectedClassId = recapClassFilter;
+  }
+  navigateTo("import-data");
 }
 
 // ==============================================================================
@@ -996,7 +1212,7 @@ function renderMatrixMode(container, cls, students) {
     <div class="card card-modern">
       <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-          <h6 class="fw-bold mb-0">Matriks Nilai — ${cls.name}</h6>
+          <h6 class="fw-bold mb-0">Matriks Nilai — ${cls.name} (Urut Abjad A–Z)</h6>
           <small class="text-muted">Setiap komponen menghitung <strong>rata-rata otomatis</strong> dari nilai yang terisi (kolom kosong tidak ikut membagi). Klik <strong>+ Nilai</strong> untuk menambah penilaian baru.</small>
         </div>
         <button class="btn btn-primary btn-sm" onclick="persistAllToBackend(); showToast('Seluruh nilai kelas tersimpan!', 'success')">
@@ -1007,7 +1223,7 @@ function renderMatrixMode(container, cls, students) {
         <table class="table table-bordered table-hover align-middle mb-0 table-matrix">
           <thead class="table-light">
             <tr>
-              <th rowspan="2" class="sticky-col align-middle" style="min-width:190px;">Nama Siswa / NIS</th>
+              <th rowspan="2" class="sticky-col align-middle" style="min-width:205px;">Nama Siswa (A–Z) / NIS</th>
               ${cls.assessments.map((a, aIdx) => `
                 <th colspan="${a.items.length + 1}" class="text-center border-start border-2">
                   <div class="d-flex justify-content-center align-items-center gap-1">
@@ -1038,7 +1254,7 @@ function renderMatrixMode(container, cls, students) {
               return `
                 <tr>
                   <td class="sticky-col">
-                    <div class="fw-bold text-dark">${s.name}</div>
+                    <div class="fw-bold text-dark">${idx + 1}. ${s.name}</div>
                     <small class="text-muted">NIS: ${s.nis}</small>
                   </td>
                   ${cls.assessments.map(a => {
@@ -1098,7 +1314,12 @@ function renderSingleStudentMode(container, cls, students) {
             Berikutnya <i class="bi bi-chevron-right"></i>
           </button>
         </div>
-        <span class="badge bg-primary-subtle text-primary px-3 py-2">Siswa ${selectedStudentIndex + 1} dari ${students.length}</span>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-primary-subtle text-primary px-3 py-2">Siswa ${selectedStudentIndex + 1} dari ${students.length} (A–Z)</span>
+          <button class="btn btn-sm btn-outline-secondary" onclick="navigateTo('student-recap')">
+            <i class="bi bi-arrow-left me-1"></i> Kembali ke Rekap
+          </button>
+        </div>
       </div>
 
       <div class="row g-4">
@@ -1331,7 +1552,7 @@ function renderImportData(container) {
             <span class="badge bg-success">2</span>
             <h5 class="fw-bold mb-0">Import Nilai Per Kelas (Excel / CSV)</h5>
           </div>
-          <p class="text-muted small">Unduh template nilai yang sudah berisi daftar siswa dan seluruh kolom sub-penilaian kelas terpilih, isi nilainya di Excel, lalu unggah kembali.</p>
+          <p class="text-muted small">Unduh template nilai yang sudah berisi daftar siswa urut abjad (A–Z) dan seluruh kolom sub-penilaian kelas terpilih, isi nilainya di Excel, lalu unggah kembali.</p>
 
           <div class="mb-3">
             <label class="form-label small fw-bold">Pilih Kelas:</label>
@@ -1366,13 +1587,13 @@ function renderImportData(container) {
             <span class="badge bg-primary-subtle text-primary">Rumus: (Hadir Siswa ÷ Hadir Terbanyak di Kelasnya) × 100</span>
           </div>
           <p class="text-muted small mb-3">
-            Unggah file <code>Data_Rekap_Absensi_Siswa_Semua_Kelas.xls</code> (atau <code>.xlsx/.csv</code>) yang memiliki kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code>.
+            Unggah file rekap absensi (<code>.xlsx</code> / <code>.xls</code> / <code>.csv</code>) yang memiliki kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code>.
             Sistem otomatis mencari jumlah hadir tertinggi di masing-masing kelas sebagai pembagi, mengonversinya ke skala 0–100, serta memasukkannya ke komponen <strong>Sikap</strong>.
           </p>
 
           <div class="row g-3 align-items-end mb-3">
             <div class="col-md-5">
-              <label class="form-label small fw-bold">Pilih File Rekap Absensi (.xls / .xlsx / .csv):</label>
+              <label class="form-label small fw-bold">Pilih File Rekap Absensi (.xlsx / .xls / .csv):</label>
               <input type="file" class="form-control" accept=".xls,.xlsx,.csv" onchange="handleImportAttendanceFile(event)" />
             </div>
             <div class="col-md-4">
@@ -1439,7 +1660,7 @@ function parseMatrixToRows(matrix) {
       alpa: colMap.alpa !== -1 ? (Number(row[colMap.alpa] ?? 0) || 0) : 0
     });
   }
-  return result;
+  return result.sort((a, b) => a.className.localeCompare(b.className, "id") || a.name.localeCompare(b.name, "id"));
 }
 
 function handleImportAttendanceFile(e) {
@@ -1475,12 +1696,8 @@ function handleImportAttendanceFile(e) {
     const parsed = parseMatrixToRows(matrix);
 
     if (parsed.length === 0) {
-      const sampleRow = (matrix.find(r => r && r.length > 2) || []).join(" | ");
       document.getElementById("import-attendance-preview-area").innerHTML =
-        `<div class="alert alert-danger py-2 small">
-          <div>Tidak ditemukan kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code> yang valid.</div>
-          ${sampleRow ? `<div class="mt-1 text-muted">Baris terdeteksi: <code>${sampleRow.slice(0, 120)}</code></div>` : ""}
-        </div>`;
+        `<div class="alert alert-danger py-2 small">Tidak ditemukan kolom <code>NIS</code>, <code>Nama Siswa</code>, <code>Kelas</code>, dan <code>Hadir</code> yang valid.</div>`;
       return;
     }
 
@@ -1518,7 +1735,7 @@ function handleImportAttendanceFile(e) {
             <tr>
               <th>Kelas</th>
               <th>NIS</th>
-              <th>Nama Siswa</th>
+              <th>Nama Siswa (A–Z)</th>
               <th class="text-center">Hadir / Maks</th>
               <th class="text-center">Alpa</th>
               <th class="text-center bg-warning-subtle">Nilai Skala 100</th>
@@ -1644,7 +1861,7 @@ function commitImportAttendance() {
 
   persistAllToBackend();
   showToast(`Berhasil mengonversi & menyimpan nilai kehadiran ${updatedCount} siswa ke komponen Sikap!`, "success");
-  navigateTo("input-grades");
+  navigateTo("student-recap");
 }
 
 function downloadStudentTemplate() {
@@ -1668,14 +1885,16 @@ function handleImportStudentsFile(e) {
       name: String(r.Nama || r.NAMA || r.name || "").trim(),
       gender: String(r.JK || r.jk || "L").trim().toUpperCase().startsWith("P") ? "P" : "L",
       className: String(r.Kelas || r.KELAS || r.class || "").trim()
-    })).filter(r => r.nis && r.name);
+    }))
+    .filter(r => r.nis && r.name)
+    .sort((a, b) => a.name.localeCompare(b.name, "id", { sensitivity: "base" }));
 
     const area = document.getElementById("import-student-preview-area");
     area.innerHTML = `
-      <div class="alert alert-info py-2 small">Ditemukan <strong>${importStudentPreview.length}</strong> baris data siswa valid.</div>
+      <div class="alert alert-info py-2 small">Ditemukan <strong>${importStudentPreview.length}</strong> baris data siswa valid (diurutkan A–Z).</div>
       <div class="table-responsive" style="max-height:200px;">
         <table class="table table-sm table-bordered small">
-          <thead><tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Status</th></tr></thead>
+          <thead><tr><th>NIS</th><th>Nama (A–Z)</th><th>Kelas</th><th>Status</th></tr></thead>
           <tbody>
             ${importStudentPreview.map(r => {
               const exists = getActiveStudents().some(s => String(s.nis) === r.nis);
@@ -1769,7 +1988,7 @@ function commitImportStudents() {
 
   persistAllToBackend();
   showToast(`Berhasil mengimpor ${count} data siswa!`, "success");
-  renderCurrentView();
+  navigateTo("student-recap");
 }
 
 function downloadGradeTemplate() {
@@ -1862,7 +2081,7 @@ function commitImportGrades() {
   });
   persistAllToBackend();
   showToast(`Berhasil memperbarui nilai ${importGradePreview.length} siswa!`, "success");
-  navigateTo("input-grades");
+  navigateTo("student-recap");
 }
 
 // ==============================================================================
