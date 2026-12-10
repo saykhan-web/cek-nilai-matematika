@@ -21,6 +21,8 @@ let db = {
     academicYear: "2026/2027",
     semester: "Ganjil",
     teacherPin: "123456",
+    useConvertedForErapor: false,
+    showConvertedToStudent: false,
     supabaseUrl: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.url && !SUPABASE_CONFIG.url.includes("GANTI-DENGAN")) ? SUPABASE_CONFIG.url : "",
     supabaseAnonKey: (typeof SUPABASE_CONFIG !== "undefined" && SUPABASE_CONFIG.anonKey && !SUPABASE_CONFIG.anonKey.includes("GANTI-DENGAN")) ? SUPABASE_CONFIG.anonKey : "",
     lastSyncAt: "",
@@ -40,6 +42,11 @@ let selectedStudentIndex = 0;
 let importStudentPreview = [];
 let importGradePreview = [];
 let importAttendancePreview = [];
+let convScopeMode = "per_class"; // "per_class" | "cohort"
+let convSelectedClassIds = [];
+let convMinTarget = 75;
+let convMaxTarget = 96;
+let convPreviewList = [];
 
 // ==============================================================================
 // NORMALISASI STRUKTUR DATA (KOMPONEN BOBOT & SUB-PENILAIAN)
@@ -77,6 +84,9 @@ function normalizeDatabaseStructure() {
       });
     } else {
       Object.assign(normalizedScores, rawScores);
+    }
+    if (rawScores._converted !== undefined && rawScores._converted !== null && rawScores._converted !== "") {
+      normalizedScores._converted = Number(rawScores._converted);
     }
 
     studentMap.set(safeId, {
@@ -270,7 +280,9 @@ async function pushToSupabase() {
     { key: "teacherNip", value: db.settings.teacherNip || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
     { key: "academicYear", value: db.settings.academicYear || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
     { key: "semester", value: db.settings.semester || "", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
-    { key: "teacherPin", value: db.settings.teacherPin || "123456", updated_at: String(db.settings.updated_at || new Date().toISOString()) }
+    { key: "teacherPin", value: db.settings.teacherPin || "123456", updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "useConvertedForErapor", value: String(Boolean(db.settings.useConvertedForErapor)), updated_at: String(db.settings.updated_at || new Date().toISOString()) },
+    { key: "showConvertedToStudent", value: String(Boolean(db.settings.showConvertedToStudent)), updated_at: String(db.settings.updated_at || new Date().toISOString()) }
   ];
 
   await fetch(`${baseUrl}/settings?on_conflict=key`, {
@@ -350,7 +362,13 @@ async function syncWithSupabase(direction = "auto", silent = false) {
       db.classes = remote.classesRows || [];
       db.students = remote.studentsRows || [];
       remote.settingsRows.forEach(r => {
-        if (r.key && r.value !== undefined) db.settings[r.key] = r.value;
+        if (r.key && r.value !== undefined) {
+          if (r.key === "useConvertedForErapor" || r.key === "showConvertedToStudent") {
+            db.settings[r.key] = (r.value === true || r.value === "true");
+          } else {
+            db.settings[r.key] = r.value;
+          }
+        }
       });
       normalizeDatabaseStructure();
     } else if (direction === "push") {
@@ -390,7 +408,11 @@ async function syncWithSupabase(direction = "auto", silent = false) {
         const tLoc = new Date(db.settings.updated_at || 0).getTime();
         const tRem = new Date(r.updated_at || 0).getTime();
         if (tRem > tLoc && r.key && r.value !== undefined) {
-          db.settings[r.key] = r.value;
+          if (r.key === "useConvertedForErapor" || r.key === "showConvertedToStudent") {
+            db.settings[r.key] = (r.value === true || r.value === "true");
+          } else {
+            db.settings[r.key] = r.value;
+          }
         }
       });
 
@@ -452,6 +474,21 @@ function calculateFinalScore(student, cls) {
     total += (avgComp * Number(a.weight || 0)) / 100;
   });
   return Math.round(total * 100) / 100;
+}
+
+function getStudentConvertedScore(student) {
+  const val = student?.scores?._converted;
+  if (val === undefined || val === null || val === "" || isNaN(Number(val))) return null;
+  return Math.round(Number(val) * 100) / 100;
+}
+
+function getEffectiveEraporScore(student, cls) {
+  const rawFinal = calculateFinalScore(student, cls);
+  if (db.settings.useConvertedForErapor) {
+    const conv = getStudentConvertedScore(student);
+    if (conv !== null) return conv;
+  }
+  return rawFinal;
 }
 
 function getPredicate(score, kkm = 75) {
@@ -582,6 +619,7 @@ function renderCurrentView() {
     "input-grades": "Input & Kelola Nilai Siswa",
     "import-data": "Import Data Siswa, Nilai & Kehadiran",
     "manage-classes": "Kelola Kelas, Sub-Penilaian & Bobot (100%)",
+    "grade-conversion": "Konversi Nilai Akhir (Katrol / Interpolasi Linear)",
     "export-erapor": "Ekspor Excel Siap Salin E-Rapor",
     "sync-cloud": "Sinkronisasi 2-Arah (Offline Laragon ↔ Online Supabase)",
     "settings": "Pengaturan Akademik & Keamanan"
@@ -595,6 +633,7 @@ function renderCurrentView() {
     case "input-grades": renderInputGrades(container); break;
     case "import-data": renderImportData(container); break;
     case "manage-classes": renderManageClasses(container); break;
+    case "grade-conversion": renderGradeConversion(container); break;
     case "export-erapor": renderExportErapor(container); break;
     case "sync-cloud": renderSyncCloud(container); break;
     case "settings": renderSettings(container); break;
@@ -678,7 +717,10 @@ function searchStudentResult() {
     return;
   }
 
-  const finalScore = calculateFinalScore(student, cls);
+  const rawFinalScore = calculateFinalScore(student, cls);
+  const convScore = getStudentConvertedScore(student);
+  const showConv = Boolean(db.settings.showConvertedToStudent) && convScore !== null;
+  const finalScore = showConv ? convScore : rawFinalScore;
   const pred = getPredicate(finalScore, cls.kkm);
   const isPass = finalScore >= cls.kkm;
 
@@ -700,9 +742,10 @@ function searchStudentResult() {
         <div class="row g-3 mb-4">
           <div class="col-6 col-md-3">
             <div class="p-3 rounded-3 bg-primary-subtle text-primary text-center h-100">
-              <small class="d-block fw-semibold">NILAI AKHIR</small>
+              <small class="d-block fw-semibold">${showConv ? 'NILAI AKHIR (KONVERSI)' : 'NILAI AKHIR'}</small>
               <div class="display-6 fw-bold my-1">${finalScore.toFixed(2)}</div>
               <small>Bulat Rapor: <strong>${Math.round(finalScore)}</strong></small>
+              ${showConv ? `<div class="mt-1"><span class="badge bg-white text-primary border" style="font-size:0.7rem;">Nilai Murni: ${rawFinalScore.toFixed(2)}</span></div>` : ''}
             </div>
           </div>
           <div class="col-6 col-md-3">
@@ -1018,6 +1061,7 @@ function buildRecapTableHtml(students, classes, selectedCls) {
           <th>Kelas</th>
           ${assessmentsHeader}
           <th class="text-center bg-light">Nilai Akhir</th>
+          <th class="text-center bg-warning-subtle text-dark">Nilai Konversi</th>
           <th class="text-center bg-light">Predikat</th>
           <th class="text-center bg-light">Status</th>
           <th class="text-center" style="width:170px;">Aksi Edit</th>
@@ -1027,9 +1071,11 @@ function buildRecapTableHtml(students, classes, selectedCls) {
         ${students.map((s, idx) => {
           const cls = classes.find(c => c.id === s.class_id);
           const finalSc = cls ? calculateFinalScore(s, cls) : 0;
+          const convSc = getStudentConvertedScore(s);
+          const activeSc = (db.settings.useConvertedForErapor && convSc !== null) ? convSc : finalSc;
           const kkm = cls ? cls.kkm : 75;
-          const pred = getPredicate(finalSc, kkm);
-          const tuntas = finalSc >= kkm;
+          const pred = getPredicate(activeSc, kkm);
+          const tuntas = activeSc >= kkm;
 
           let compCells = "";
           if (selectedCls) {
@@ -1058,6 +1104,7 @@ function buildRecapTableHtml(students, classes, selectedCls) {
               <td><span class="badge bg-secondary-subtle text-dark">${cls ? cls.name : '-'}</span></td>
               ${compCells}
               <td class="text-center fw-bold fs-6 text-primary">${finalSc.toFixed(2)}</td>
+              <td class="text-center fw-bold fs-6 ${convSc !== null ? 'text-success bg-warning-subtle bg-opacity-25' : 'text-muted'}">${convSc !== null ? convSc.toFixed(2) : '-'}</td>
               <td class="text-center"><span class="badge ${pred.badge}">${pred.grade}</span></td>
               <td class="text-center">
                 <span class="badge ${tuntas ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}">${tuntas ? 'Tuntas' : 'Remedial'}</span>
@@ -2297,6 +2344,15 @@ function renderExportErapor(container) {
               ${classes.map(c => `<option value="${c.id}" ${c.id === selectedClassId ? 'selected' : ''}>${c.name} (${c.status})</option>`).join("")}
             </select>
           </div>
+          <div class="alert ${db.settings.useConvertedForErapor ? 'alert-success' : 'alert-secondary'} py-2 small mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <span>
+                <i class="bi ${db.settings.useConvertedForErapor ? 'bi-check-circle-fill' : 'bi-info-circle'} me-1"></i>
+                Sumber Nilai E-Rapor: <strong>${db.settings.useConvertedForErapor ? 'Nilai Konversi (Aktif)' : 'Nilai Akhir Murni'}</strong>
+              </span>
+              <button class="btn btn-xs btn-outline-dark py-0 px-2" style="font-size:0.75rem;" onclick="navigateTo('grade-conversion')">Ubah</button>
+            </div>
+          </div>
           <div class="form-check form-switch mb-3">
             <input class="form-check-input" type="checkbox" id="export-round-toggle" checked />
             <label class="form-check-label small" for="export-round-toggle">Bulatkan Nilai Akhir ke Bilangan Bulat (Standar E-Rapor)</label>
@@ -2339,23 +2395,29 @@ function downloadExcelErapor(type) {
     if (type === "erapor") {
       rows = students.map((s, idx) => {
         const rawFinal = calculateFinalScore(s, cls);
-        const nilaiRapor = doRound ? Math.round(rawFinal) : rawFinal;
-        const pred = getPredicate(rawFinal, cls.kkm);
+        const convFinal = getStudentConvertedScore(s);
+        const effectiveScore = getEffectiveEraporScore(s, cls);
+        const nilaiRapor = doRound ? Math.round(effectiveScore) : effectiveScore;
+        const pred = getPredicate(effectiveScore, cls.kkm);
         return {
           "No": idx + 1,
           "NIS": s.nis,
           "NISN": s.nisn || "",
           "Nama Siswa": s.name,
           "Kelas": cls.name,
+          "Nilai Murni": rawFinal,
+          "Nilai Konversi": convFinal !== null ? convFinal : "-",
           "Nilai Rapor": nilaiRapor,
           "Predikat": pred.grade,
-          "Status KKM": rawFinal >= cls.kkm ? "Tuntas" : "Belum Tuntas",
-          "Deskripsi Capaian Kompetensi": s.note || generateCompetencyDescription(s, cls, rawFinal)
+          "Status KKM": effectiveScore >= cls.kkm ? "Tuntas" : "Belum Tuntas",
+          "Deskripsi Capaian Kompetensi": s.note || generateCompetencyDescription(s, cls, effectiveScore)
         };
       });
     } else {
       rows = students.map((s, idx) => {
         const rawFinal = calculateFinalScore(s, cls);
+        const convFinal = getStudentConvertedScore(s);
+        const effectiveScore = getEffectiveEraporScore(s, cls);
         const obj = {
           "No": idx + 1,
           "NIS": s.nis,
@@ -2370,9 +2432,10 @@ function downloadExcelErapor(type) {
           });
           obj[`Rata2 ${a.name} (${a.weight}%)`] = calculateComponentAverage(s, a);
         });
-        obj["Nilai Akhir"] = rawFinal;
-        obj["Nilai Bulat"] = Math.round(rawFinal);
-        obj["Predikat"] = getPredicate(rawFinal, cls.kkm).grade;
+        obj["Nilai Akhir Murni"] = rawFinal;
+        obj["Nilai Konversi"] = convFinal !== null ? convFinal : "";
+        obj["Nilai Rapor Aktif"] = doRound ? Math.round(effectiveScore) : effectiveScore;
+        obj["Predikat"] = getPredicate(effectiveScore, cls.kkm).grade;
         return obj;
       });
     }
@@ -2383,6 +2446,382 @@ function downloadExcelErapor(type) {
   const fname = type === "erapor" ? `Siap_Salin_ERapor_Matematika.xlsx` : `Leger_Lengkap_Matematika.xlsx`;
   XLSX.writeFile(wb, fname);
   showToast("File Excel berhasil diunduh!", "success");
+}
+
+
+// ==============================================================================
+// 6B. KONVERSI NILAI AKHIR (INTERPOLASI LINEAR PER KELAS / SATU TINGKATAN)
+// ==============================================================================
+function renderGradeConversion(container) {
+  const classes = getActiveClasses();
+  if (classes.length === 0) {
+    container.innerHTML = `<div class="alert alert-info">Belum ada kelas terdaftar. Silakan buat kelas dan isi nilai terlebih dahulu.</div>`;
+    return;
+  }
+
+  // Filter valid selected class IDs
+  convSelectedClassIds = convSelectedClassIds.filter(id => classes.some(c => c.id === id));
+  if (convSelectedClassIds.length === 0) {
+    convSelectedClassIds = [classes[0].id];
+  }
+
+  // Group classes by detected grade level prefix (e.g., X, XI, XII)
+  const levelGroups = {};
+  classes.forEach(c => {
+    const clean = c.name.replace(/^kelas\s+/i, "").trim();
+    const match = clean.match(/^(XII|XI|X|12|11|10)\b/i);
+    const lvl = match ? match[1].toUpperCase() : "LAINNYA";
+    if (!levelGroups[lvl]) levelGroups[lvl] = [];
+    levelGroups[lvl].push(c.id);
+  });
+
+  container.innerHTML = `
+    <!-- PANEL KONTROL KEBIJAKAN NILAI KONVERSI (E-RAPOR & TAMPILAN SISWA) -->
+    <div class="card card-modern p-4 mb-4 border-start border-4 border-primary">
+      <div class="row g-3 align-items-center">
+        <div class="col-lg-6">
+          <div class="form-check form-switch p-3 border rounded-3 bg-light">
+            <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="toggle-conv-erapor"
+              ${db.settings.useConvertedForErapor ? 'checked' : ''}
+              onchange="toggleConversionPolicy('useConvertedForErapor', this.checked)" />
+            <label class="form-check-label fw-bold text-dark" for="toggle-conv-erapor">
+              Gunakan Nilai Konversi untuk Ekspor E-Rapor
+            </label>
+            <div class="small text-muted mt-1">
+              ${db.settings.useConvertedForErapor
+                ? '<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>AKTIF:</span> Saat ekspor Excel E-Rapor, kolom <strong>Nilai Rapor</strong> otomatis mengambil dari <strong>Nilai Konversi</strong>.'
+                : '<span class="text-secondary"><i class="bi bi-dash-circle me-1"></i>NONAKTIF:</span> Ekspor E-Rapor menggunakan <strong>Nilai Akhir Murni</strong>.'}
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="form-check form-switch p-3 border rounded-3 bg-light">
+            <input class="form-check-input ms-0 me-2" type="checkbox" role="switch" id="toggle-conv-student"
+              ${db.settings.showConvertedToStudent ? 'checked' : ''}
+              onchange="toggleConversionPolicy('showConvertedToStudent', this.checked)" />
+            <label class="form-check-label fw-bold text-dark" for="toggle-conv-student">
+              Tampilkan Nilai Konversi di Halaman Cek Nilai Siswa
+            </label>
+            <div class="small text-muted mt-1">
+              ${db.settings.showConvertedToStudent
+                ? '<span class="text-primary fw-semibold"><i class="bi bi-eye-fill me-1"></i>TAMPIL KE SISWA:</span> Siswa akan melihat <strong>Nilai Akhir (Konversi)</strong> saat mengecek nilai dengan NIS.'
+                : '<span class="text-secondary"><i class="bi bi-eye-slash-fill me-1"></i>TERSEMBUNYI:</span> Siswa hanya melihat <strong>Nilai Akhir Murni</strong> (nilai konversi hanya untuk arsip guru).'}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL PENGATURAN RUMUS & PEMILIHAN KELAS / TINGKATAN -->
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="card card-modern p-4 h-100">
+          <h5 class="fw-bold mb-1"><i class="bi bi-sliders2 text-primary me-2"></i>Pengaturan Konversi</h5>
+          <p class="text-muted small mb-3">Rumus interpolasi linear: <code>B_min + ((Nilai - X_min) / (X_max - X_min)) × (B_max - B_min)</code></p>
+
+          <!-- Pilihan Kelas / Tingkatan -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-bold mb-0">1. Pilih Kelas yang Akan Dikonversi:</label>
+              <div class="btn-group btn-group-xs">
+                <button type="button" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.72rem;" onclick="selectAllConversionClasses(true)">Pilih Semua</button>
+                <button type="button" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.72rem;" onclick="selectAllConversionClasses(false)">Reset</button>
+              </div>
+            </div>
+
+            <!-- Tombol Pintas Pilih Satu Tingkatan -->
+            <div class="mb-2 d-flex flex-wrap gap-1">
+              ${Object.entries(levelGroups).map(([lvl, ids]) => `
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem;"
+                  onclick="selectConversionLevel([${ids.map(id => `'${id}'`).join(',')}])">
+                  <i class="bi bi-layers me-1"></i>Tingkat ${lvl} (${ids.length} Kelas)
+                </button>
+              `).join("")}
+            </div>
+
+            <div class="border rounded-3 p-2.5 bg-light bg-opacity-50" style="max-height:170px; overflow-y:auto;">
+              ${classes.map(c => {
+                const checked = convSelectedClassIds.includes(c.id);
+                const count = getActiveStudents(c.id).length;
+                return `
+                  <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="conv-cls-${c.id}" value="${c.id}"
+                      ${checked ? 'checked' : ''} onchange="toggleConversionClass('${c.id}', this.checked)" />
+                    <label class="form-check-label small fw-semibold" for="conv-cls-${c.id}">
+                      ${c.name} <span class="text-muted fw-normal">(${count} siswa)</span>
+                    </label>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <!-- Cakupan Acuan Nilai Tertinggi & Terendah Asal -->
+          <div class="mb-3">
+            <label class="form-label small fw-bold">2. Basis Acuan Nilai Tertinggi & Terendah Asal:</label>
+            <div class="btn-group w-100" role="group">
+              <input type="radio" class="btn-check" name="convScope" id="scope-per-class" value="per_class"
+                ${convScopeMode === 'per_class' ? 'checked' : ''} onchange="convScopeMode='per_class'; calculateConversionPreview()">
+              <label class="btn btn-outline-primary btn-sm" for="scope-per-class">
+                <i class="bi bi-building me-1"></i> Masing-Masing Kelas
+              </label>
+
+              <input type="radio" class="btn-check" name="convScope" id="scope-cohort" value="cohort"
+                ${convScopeMode === 'cohort' ? 'checked' : ''} onchange="convScopeMode='cohort'; calculateConversionPreview()">
+              <label class="btn btn-outline-primary btn-sm" for="scope-cohort">
+                <i class="bi bi-people-fill me-1"></i> Gabungan Seluruh Terpilih
+              </label>
+            </div>
+            <small class="text-muted d-block mt-1" style="font-size:0.75rem;">
+              ${convScopeMode === 'per_class'
+                ? 'Setiap kelas dihitung berdasarkan nilai terendah & tertinggi di kelasnya sendiri.'
+                : 'Nilai terendah & tertinggi diambil dari gabungan semua kelas yang dicentang (satu tingkatan).'}
+            </small>
+          </div>
+
+          <!-- Batas Target Terendah & Tertinggi -->
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-bold">Batas Nilai Terendah:</label>
+              <input type="number" id="conv-min-input" class="form-control form-control-lg text-center fw-bold text-danger"
+                min="0" max="100" step="0.1" value="${convMinTarget}"
+                oninput="convMinTarget=Number(this.value); calculateConversionPreview()" />
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-bold">Batas Nilai Tertinggi:</label>
+              <input type="number" id="conv-max-input" class="form-control form-control-lg text-center fw-bold text-success"
+                min="0" max="100" step="0.1" value="${convMaxTarget}"
+                oninput="convMaxTarget=Number(this.value); calculateConversionPreview()" />
+            </div>
+          </div>
+
+          <div class="d-grid gap-2 mt-auto">
+            <button class="btn btn-primary btn-lg fw-bold" onclick="commitGradeConversion()">
+              <i class="bi bi-check2-circle me-1"></i> Simpan Hasil Konversi ke Kolom Baru
+            </button>
+            <button class="btn btn-outline-danger btn-sm" onclick="clearConvertedScores()">
+              <i class="bi bi-eraser me-1"></i> Hapus Nilai Konversi pada Kelas Terpilih
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRATINJAU HASIL KONVERSI -->
+      <div class="col-lg-7">
+        <div class="card card-modern p-4 h-100">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 class="fw-bold mb-0">Pratinjau Hasil Konversi (Urut Abjad A–Z)</h5>
+              <small class="text-muted">Perbandingan Nilai Akhir Murni dengan Nilai Hasil Konversi sebelum disimpan.</small>
+            </div>
+            <span class="badge bg-warning text-dark px-3 py-2" id="conv-preview-count">0 Siswa</span>
+          </div>
+
+          <div id="conv-stats-summary" class="mb-3"></div>
+
+          <div class="table-responsive" style="max-height:430px;">
+            <table class="table table-sm table-bordered table-hover align-middle mb-0">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th class="text-center" style="width:45px;">No</th>
+                  <th>Kelas</th>
+                  <th>Nama Siswa (A–Z)</th>
+                  <th class="text-center">Nilai Akhir Murni</th>
+                  <th class="text-center bg-warning-subtle">Hasil Konversi</th>
+                  <th class="text-center">Selisih</th>
+                </tr>
+              </thead>
+              <tbody id="conv-preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  calculateConversionPreview();
+}
+
+function toggleConversionPolicy(key, isChecked) {
+  db.settings[key] = Boolean(isChecked);
+  db.settings.updated_at = new Date().toISOString();
+  persistAllToBackend();
+  renderCurrentView();
+  showToast("Pengaturan kebijakan nilai konversi diperbarui!", "success");
+}
+
+function toggleConversionClass(classId, isChecked) {
+  if (isChecked) {
+    if (!convSelectedClassIds.includes(classId)) convSelectedClassIds.push(classId);
+  } else {
+    convSelectedClassIds = convSelectedClassIds.filter(id => id !== classId);
+  }
+  calculateConversionPreview();
+}
+
+function selectAllConversionClasses(selectAll) {
+  const classes = getActiveClasses();
+  convSelectedClassIds = selectAll ? classes.map(c => c.id) : (classes[0] ? [classes[0].id] : []);
+  renderCurrentView();
+}
+
+function selectConversionLevel(classIds) {
+  convSelectedClassIds = [...classIds];
+  convScopeMode = "cohort";
+  renderCurrentView();
+}
+
+function calculateConversionPreview() {
+  const classes = getActiveClasses().filter(c => convSelectedClassIds.includes(c.id));
+  const tbody = document.getElementById("conv-preview-tbody");
+  const statsDiv = document.getElementById("conv-stats-summary");
+  const countBadge = document.getElementById("conv-preview-count");
+  if (!tbody) return;
+
+  if (classes.length === 0) {
+    convPreviewList = [];
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">Centang minimal satu kelas di panel sebelah kiri.</td></tr>`;
+    if (statsDiv) statsDiv.innerHTML = "";
+    if (countBadge) countBadge.textContent = "0 Siswa";
+    return;
+  }
+
+  const targetMin = Number(convMinTarget) || 0;
+  const targetMax = Number(convMaxTarget) || 100;
+
+  // Gather students with their raw final scores
+  const records = [];
+  classes.forEach(cls => {
+    const clsStudents = getActiveStudents(cls.id);
+    clsStudents.forEach(s => {
+      records.push({
+        student: s,
+        cls,
+        rawFinal: calculateFinalScore(s, cls)
+      });
+    });
+  });
+
+  if (records.length === 0) {
+    convPreviewList = [];
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">Belum ada data siswa pada kelas yang dipilih.</td></tr>`;
+    if (statsDiv) statsDiv.innerHTML = "";
+    if (countBadge) countBadge.textContent = "0 Siswa";
+    return;
+  }
+
+  let statsBadgesHtml = "";
+
+  if (convScopeMode === "per_class") {
+    // Compute min/max separately for each class
+    const classBounds = {};
+    classes.forEach(cls => {
+      const clsRecs = records.filter(r => r.cls.id === cls.id);
+      if (clsRecs.length > 0) {
+        const scores = clsRecs.map(r => r.rawFinal);
+        classBounds[cls.id] = {
+          min: Math.min(...scores),
+          max: Math.max(...scores)
+        };
+      }
+    });
+
+    convPreviewList = records.map(r => {
+      const b = classBounds[r.cls.id];
+      let converted = targetMin;
+      if (b.max > b.min) {
+        converted = targetMin + ((r.rawFinal - b.min) / (b.max - b.min)) * (targetMax - targetMin);
+      } else {
+        converted = (targetMin + targetMax) / 2;
+      }
+      converted = Math.round(converted * 100) / 100;
+      return { ...r, converted };
+    });
+
+    statsBadgesHtml = classes.map(cls => {
+      const b = classBounds[cls.id];
+      if (!b) return "";
+      return `<span class="badge bg-light text-dark border me-1 mb-1">${cls.name}: Asal <strong>${b.min.toFixed(1)}–${b.max.toFixed(1)}</strong> → Target <strong>${targetMin}–${targetMax}</strong></span>`;
+    }).join("");
+  } else {
+    // Cohort mode: single min/max across all selected classes
+    const allScores = records.map(r => r.rawFinal);
+    const cohortMin = Math.min(...allScores);
+    const cohortMax = Math.max(...allScores);
+
+    convPreviewList = records.map(r => {
+      let converted = targetMin;
+      if (cohortMax > cohortMin) {
+        converted = targetMin + ((r.rawFinal - cohortMin) / (cohortMax - cohortMin)) * (targetMax - targetMin);
+      } else {
+        converted = (targetMin + targetMax) / 2;
+      }
+      converted = Math.round(converted * 100) / 100;
+      return { ...r, converted };
+    });
+
+    statsBadgesHtml = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gabungan ${classes.length} Kelas (${records.length} Siswa): Asal <strong>${cohortMin.toFixed(2)}–${cohortMax.toFixed(2)}</strong> → Target <strong>${targetMin}–${targetMax}</strong></span>`;
+  }
+
+  // Sort alphabetically by class name then student name (A-Z)
+  convPreviewList.sort((a, b) =>
+    a.cls.name.localeCompare(b.cls.name, "id", { sensitivity: "base" }) ||
+    a.student.name.localeCompare(b.student.name, "id", { sensitivity: "base" })
+  );
+
+  if (countBadge) countBadge.textContent = `${convPreviewList.length} Siswa`;
+  if (statsDiv) statsDiv.innerHTML = statsBadgesHtml;
+
+  tbody.innerHTML = convPreviewList.map((item, idx) => {
+    const diff = item.converted - item.rawFinal;
+    const diffStr = (diff >= 0 ? "+" : "") + diff.toFixed(2);
+    const diffClass = diff > 0 ? "text-success" : (diff < 0 ? "text-danger" : "text-muted");
+    return `
+      <tr>
+        <td class="text-center text-muted">${idx + 1}</td>
+        <td><span class="badge bg-secondary-subtle text-dark">${item.cls.name}</span></td>
+        <td class="fw-semibold">${item.student.name}</td>
+        <td class="text-center fw-semibold">${item.rawFinal.toFixed(2)}</td>
+        <td class="text-center fw-bold text-primary bg-warning-subtle bg-opacity-25">${item.converted.toFixed(2)}</td>
+        <td class="text-center small fw-semibold ${diffClass}">${diffStr}</td>
+      </tr>`;
+  }).join("");
+}
+
+function commitGradeConversion() {
+  if (convPreviewList.length === 0) {
+    showToast("Tidak ada data siswa untuk dikonversi.", "warning");
+    return;
+  }
+  const now = new Date().toISOString();
+  convPreviewList.forEach(item => {
+    if (!item.student.scores) item.student.scores = {};
+    item.student.scores._converted = item.converted;
+    item.student.updated_at = now;
+  });
+  persistAllToBackend();
+  showToast(`Berhasil menyimpan Nilai Konversi untuk ${convPreviewList.length} siswa ke kolom baru!`, "success");
+}
+
+function clearConvertedScores() {
+  const classes = getActiveClasses().filter(c => convSelectedClassIds.includes(c.id));
+  if (classes.length === 0) return;
+  if (!confirm("Hapus kolom Nilai Konversi pada kelas yang dicentang?")) return;
+
+  const now = new Date().toISOString();
+  let count = 0;
+  classes.forEach(cls => {
+    getActiveStudents(cls.id).forEach(s => {
+      if (s.scores && s.scores._converted !== undefined) {
+        delete s.scores._converted;
+        s.updated_at = now;
+        count++;
+      }
+    });
+  });
+  persistAllToBackend();
+  calculateConversionPreview();
+  showToast(`Nilai konversi dihapus dari ${count} siswa.`, "info");
 }
 
 // ==============================================================================
