@@ -42,6 +42,10 @@ let selectedStudentIndex = 0;
 let importStudentPreview = [];
 let importGradePreview = [];
 let importAttendancePreview = [];
+let importHistoryPreview = [];
+let compClassFilter = "ALL";
+let compTrendFilter = "ALL"; // "ALL" | "NAIK" | "TETAP" | "TURUN"
+let compBasisMode = "smt4"; // "smt4" | "portal"
 let convScopeMode = "per_class"; // "per_class" | "cohort"
 let convSelectedClassIds = [];
 let convMinTarget = 75;
@@ -87,6 +91,9 @@ function normalizeDatabaseStructure() {
     }
     if (rawScores._converted !== undefined && rawScores._converted !== null && rawScores._converted !== "") {
       normalizedScores._converted = Number(rawScores._converted);
+    }
+    if (rawScores._history && typeof rawScores._history === "object") {
+      normalizedScores._history = { ...rawScores._history };
     }
 
     studentMap.set(safeId, {
@@ -491,6 +498,22 @@ function getEffectiveEraporScore(student, cls) {
   return rawFinal;
 }
 
+function getStudentHistory(student) {
+  const h = student?.scores?._history;
+  if (!h || typeof h !== "object") return null;
+  const parseNum = (v) => (v !== undefined && v !== null && v !== "" && v !== "-" && !isNaN(Number(v))) ? Number(v) : null;
+  return {
+    smt1: parseNum(h.smt1),
+    smt2: parseNum(h.smt2),
+    smt3: parseNum(h.smt3),
+    smt4: parseNum(h.smt4),
+    smt5: parseNum(h.smt5),
+    smt6: parseNum(h.smt6),
+    portalAvg: parseNum(h.portalAvg),
+    classLabel: h.classLabel || ""
+  };
+}
+
 function getPredicate(score, kkm = 75) {
   if (score >= 90) return { grade: "A", label: "Sangat Baik", badge: "bg-success" };
   if (score >= 80) return { grade: "B", label: "Baik", badge: "bg-primary" };
@@ -620,6 +643,7 @@ function renderCurrentView() {
     "import-data": "Import Data Siswa, Nilai & Kehadiran",
     "manage-classes": "Kelola Kelas, Sub-Penilaian & Bobot (100%)",
     "grade-conversion": "Konversi Nilai Akhir (Katrol / Interpolasi Linear)",
+    "rapor-comparison": "Perbandingan Nilai Rapor Sebelumnya vs Semester 5 Saat Ini",
     "export-erapor": "Ekspor Excel Siap Salin E-Rapor",
     "sync-cloud": "Sinkronisasi 2-Arah (Offline Laragon ↔ Online Supabase)",
     "settings": "Pengaturan Akademik & Keamanan"
@@ -634,6 +658,7 @@ function renderCurrentView() {
     case "import-data": renderImportData(container); break;
     case "manage-classes": renderManageClasses(container); break;
     case "grade-conversion": renderGradeConversion(container); break;
+    case "rapor-comparison": renderRaporComparison(container); break;
     case "export-erapor": renderExportErapor(container); break;
     case "sync-cloud": renderSyncCloud(container); break;
     case "settings": renderSettings(container); break;
@@ -817,6 +842,58 @@ function searchStudentResult() {
             </tbody>
           </table>
         </div>
+
+        ${(() => {
+          const hist = getStudentHistory(student);
+          if (!hist) return "";
+          const semItems = [
+            { label: "Semester 1", val: hist.smt1 },
+            { label: "Semester 2", val: hist.smt2 },
+            { label: "Semester 3", val: hist.smt3 },
+            { label: "Semester 4", val: hist.smt4 }
+          ].filter(x => x.val !== null);
+
+          const refScore = hist.smt4 !== null ? hist.smt4 : hist.portalAvg;
+          const currentRound = Math.round(finalScore);
+          const diff = refScore !== null ? (currentRound - refScore) : null;
+          let trendHtml = "";
+          if (diff !== null) {
+            if (diff > 0) {
+              trendHtml = `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-arrow-up-right me-1"></i>Naik +${diff} poin dibanding Smt 4 (${refScore})</span>`;
+            } else if (diff < 0) {
+              trendHtml = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-arrow-down-right me-1"></i>Turun ${diff} poin dibanding Smt 4 (${refScore})</span>`;
+            } else {
+              trendHtml = `<span class="badge bg-secondary-subtle text-dark border"><i class="bi bi-dash me-1"></i>Stabil / Sama dengan Smt 4 (${refScore})</span>`;
+            }
+          }
+
+          return `
+            <div class="mt-4 pt-3 border-top">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h6 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Riwayat Nilai Rapor Semester Sebelumnya</h6>
+                ${trendHtml}
+              </div>
+              <div class="row g-2">
+                ${semItems.map(item => `
+                  <div class="col-6 col-sm-3">
+                    <div class="p-2.5 rounded-3 border bg-light text-center">
+                      <small class="text-muted d-block">${item.label}</small>
+                      <span class="fs-5 fw-bold text-dark">${item.val}</span>
+                    </div>
+                  </div>
+                `).join("")}
+                ${hist.portalAvg !== null ? `
+                  <div class="col-6 col-sm-3">
+                    <div class="p-2.5 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 text-center">
+                      <small class="text-primary fw-semibold d-block">Rata-Rata Portal</small>
+                      <span class="fs-5 fw-bold text-primary">${hist.portalAvg}</span>
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+          `;
+        })()}
 
         <div class="alert alert-light border mt-3 mb-0">
           <strong><i class="bi bi-chat-left-text me-1 text-primary"></i>Catatan Guru Matematika:</strong><br/>
@@ -1654,6 +1731,40 @@ function renderImportData(container) {
           </div>
 
           <div id="import-attendance-preview-area"></div>
+        </div>
+      </div>
+
+      <!-- KARTU 4: IMPORT RIWAYAT NILAI RAPOR SEBELUMNYA (SMT 1 - SMT 4 / PORTAL) -->
+      <div class="col-12">
+        <div class="card card-modern p-4 border-start border-4 border-info">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge bg-info text-dark">4</span>
+              <h5 class="fw-bold mb-0">Import Riwayat Nilai Rapor Sebelumnya (Smt 1–4 / Rata-Rata Portal)</h5>
+            </div>
+            <span class="badge bg-info-subtle text-dark border border-info-subtle">Mendukung Multi-Sheet (Kelas XII A s.d. XII F sekaligus)</span>
+          </div>
+          <p class="text-muted small mb-3">
+            Unggah file rekap perkembangan nilai rapor (seperti <code>Rekap_Nilai_Rapor_XII_A_sampai_XII_F_Matematika_Umum.xlsx</code>).
+            Sistem otomatis membaca seluruh sheet kelas (<code>Smt 1</code>, <code>Smt 2</code>, <code>Smt 3</code>, <code>Smt 4</code>, dan <code>Rata-Rata Portal</code>), mencocokkan berdasarkan <strong>NIS / NISN</strong>, sehingga siswa dapat mengecek riwayat rapornya dan guru dapat membandingkannya dengan nilai <strong>Semester 5</strong> saat ini.
+          </p>
+
+          <div class="row g-3 align-items-end mb-3">
+            <div class="col-md-7">
+              <label class="form-label small fw-bold">Pilih File Rekap Nilai Rapor (.xlsx / .xls):</label>
+              <input type="file" class="form-control" accept=".xlsx,.xls" onchange="handleImportHistoryFile(event)" />
+            </div>
+            <div class="col-md-5">
+              <div class="form-check form-switch pb-2">
+                <input class="form-check-input" type="checkbox" id="hist-create-missing-students" checked />
+                <label class="form-check-label small fw-semibold" for="hist-create-missing-students">
+                  Otomatis daftarkan siswa & kelas jika belum ada di portal
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="import-history-preview-area"></div>
         </div>
       </div>
     </div>
@@ -2825,6 +2936,500 @@ function clearConvertedScores() {
   persistAllToBackend();
   calculateConversionPreview();
   showToast(`Nilai konversi dihapus dari ${count} siswa.`, "info");
+}
+
+
+// ==============================================================================
+// 4B. PARSER & IMPOR RIWAYAT NILAI RAPOR (MULTI-SHEET)
+// ==============================================================================
+function cleanNumericCell(val) {
+  if (val === undefined || val === null) return null;
+  const str = String(val).trim();
+  if (!str || str === "-" || str.toLowerCase() === "nan") return null;
+  const num = Number(str);
+  return isNaN(num) ? null : num;
+}
+
+function cleanIdString(val) {
+  if (val === undefined || val === null) return "";
+  if (typeof val === "number") {
+    return String(Math.round(val));
+  }
+  return String(val).trim().replace(/\.0$/, "");
+}
+
+function handleImportHistoryFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: "array" });
+      const parsedAll = [];
+
+      wb.SheetNames.forEach(sheetName => {
+        if (sheetName.toLowerCase().includes("perbandingan")) return;
+        const ws = wb.Sheets[sheetName];
+        const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+        // Detect class name from top rows or sheet name
+        let detectedClass = sheetName.replace(/^kelas\s+/i, "").trim();
+        for (let r = 0; r < Math.min(5, matrix.length); r++) {
+          const row = matrix[r] || [];
+          const kIdx = row.findIndex(c => String(c).trim().toLowerCase() === "kelas");
+          if (kIdx !== -1) {
+            const valCell = row.slice(kIdx + 1).find(c => String(c).trim() !== "");
+            if (valCell) {
+              detectedClass = String(valCell).trim();
+              break;
+            }
+          }
+        }
+
+        // Find header row containing Nama Siswa and NIS
+        let headerIdx = -1;
+        let colMap = {};
+        for (let r = 0; r < Math.min(15, matrix.length); r++) {
+          const row = (matrix[r] || []).map(c => String(c ?? "").trim().toLowerCase());
+          const idxNama = row.findIndex(c => c.includes("nama siswa") || c === "nama");
+          const idxNis = row.findIndex(c => c === "nis");
+          if (idxNama !== -1 && idxNis !== -1) {
+            headerIdx = r;
+            colMap = {
+              no: row.findIndex(c => c === "no"),
+              nama: idxNama,
+              nisn: row.findIndex(c => c === "nisn"),
+              nis: idxNis,
+              smt1: row.findIndex(c => c === "smt 1" || c === "semester 1"),
+              smt2: row.findIndex(c => c === "smt 2" || c === "semester 2"),
+              smt3: row.findIndex(c => c === "smt 3" || c === "semester 3"),
+              smt4: row.findIndex(c => c === "smt 4" || c === "semester 4"),
+              smt5: row.findIndex(c => c === "smt 5" || c === "semester 5"),
+              smt6: row.findIndex(c => c === "smt 6" || c === "semester 6"),
+              portal: row.findIndex(c => c.includes("rata-rata portal") || c.includes("portal"))
+            };
+            break;
+          }
+        }
+
+        if (headerIdx === -1) return;
+
+        for (let r = headerIdx + 1; r < matrix.length; r++) {
+          const row = matrix[r] || [];
+          const nis = cleanIdString(row[colMap.nis]);
+          const name = String(row[colMap.nama] ?? "").trim();
+          if (!nis || !name) continue;
+          if (colMap.no !== -1 && isNaN(Number(row[colMap.no]))) continue;
+
+          let nisn = colMap.nisn !== -1 ? cleanIdString(row[colMap.nisn]) : "";
+          if (nisn && nisn.length < 10 && /^\d+$/.test(nisn)) {
+            nisn = nisn.padStart(10, "0");
+          }
+
+          parsedAll.push({
+            className: detectedClass,
+            nis,
+            nisn,
+            name,
+            smt1: colMap.smt1 !== -1 ? cleanNumericCell(row[colMap.smt1]) : null,
+            smt2: colMap.smt2 !== -1 ? cleanNumericCell(row[colMap.smt2]) : null,
+            smt3: colMap.smt3 !== -1 ? cleanNumericCell(row[colMap.smt3]) : null,
+            smt4: colMap.smt4 !== -1 ? cleanNumericCell(row[colMap.smt4]) : null,
+            smt5: colMap.smt5 !== -1 ? cleanNumericCell(row[colMap.smt5]) : null,
+            smt6: colMap.smt6 !== -1 ? cleanNumericCell(row[colMap.smt6]) : null,
+            portalAvg: colMap.portal !== -1 ? cleanNumericCell(row[colMap.portal]) : null
+          });
+        }
+      });
+
+      importHistoryPreview = parsedAll;
+      const area = document.getElementById("import-history-preview-area");
+      if (parsedAll.length === 0) {
+        area.innerHTML = `<div class="alert alert-danger py-2 small">Tidak ditemukan tabel data siswa dengan kolom <code>Nama Siswa</code> dan <code>NIS</code> di dalam file Excel tersebut.</div>`;
+        return;
+      }
+
+      const uniqueClasses = [...new Set(parsedAll.map(x => x.className))];
+      const matchedExisting = parsedAll.filter(r =>
+        getActiveStudents().some(s => normalizeNisKey(s.nis) === normalizeNisKey(r.nis))
+      ).length;
+
+      area.innerHTML = `
+        <div class="alert alert-info py-2 small mb-2">
+          Berhasil membaca <strong>${parsedAll.length} siswa</strong> dari <strong>${uniqueClasses.length} sheet kelas</strong> (${uniqueClasses.join(", ")}).
+          Cocok dengan <strong>${matchedExisting}</strong> siswa yang sudah ada di portal.
+        </div>
+        <div class="table-responsive mb-3" style="max-height:240px;">
+          <table class="table table-sm table-bordered small align-middle mb-0">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>Kelas</th>
+                <th>NIS</th>
+                <th>Nama Siswa</th>
+                <th class="text-center">Smt 3</th>
+                <th class="text-center">Smt 4</th>
+                <th class="text-center bg-info-subtle">Rata² Portal</th>
+                <th class="text-center">Status Data</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${parsedAll.slice(0, 50).map(r => {
+                const exists = getActiveStudents().some(s => normalizeNisKey(s.nis) === normalizeNisKey(r.nis));
+                return `
+                  <tr>
+                    <td><span class="badge bg-secondary-subtle text-dark">${r.className}</span></td>
+                    <td>${r.nis}</td>
+                    <td class="fw-semibold">${r.name}</td>
+                    <td class="text-center">${r.smt3 ?? '-'}</td>
+                    <td class="text-center fw-bold">${r.smt4 ?? '-'}</td>
+                    <td class="text-center fw-bold text-primary bg-info-subtle bg-opacity-25">${r.portalAvg ?? '-'}</td>
+                    <td class="text-center">${exists ? '<span class="badge bg-success">Cocok</span>' : '<span class="badge bg-warning text-dark">Siswa Baru</span>'}</td>
+                  </tr>`;
+              }).join("")}
+              ${parsedAll.length > 50 ? `<tr><td colspan="7" class="text-center text-muted">... dan ${parsedAll.length - 50} siswa lainnya ...</td></tr>` : ""}
+            </tbody>
+          </table>
+        </div>
+        <button class="btn btn-info fw-bold w-100" onclick="commitImportHistory()">
+          <i class="bi bi-check2-circle me-1"></i> Simpan Riwayat Nilai Rapor (${parsedAll.length} Siswa)
+        </button>
+      `;
+    } catch (err) {
+      document.getElementById("import-history-preview-area").innerHTML =
+        `<div class="alert alert-danger py-2 small">Gagal membaca file Excel: ${err.message}</div>`;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function commitImportHistory() {
+  if (importHistoryPreview.length === 0) return;
+  const createMissing = document.getElementById("hist-create-missing-students")?.checked ?? true;
+  const now = new Date().toISOString();
+  let savedCount = 0;
+
+  importHistoryPreview.forEach(row => {
+    const rowNisKey = normalizeNisKey(row.nis);
+    const rowClassKey = normalizeClassKey(row.className);
+
+    let student = getActiveStudents().find(s => normalizeNisKey(s.nis) === rowNisKey);
+    if (!student && row.nisn) {
+      student = getActiveStudents().find(s => normalizeNisKey(s.nisn) === normalizeNisKey(row.nisn));
+    }
+
+    if (!student) {
+      if (!createMissing) return;
+      let cls = getActiveClasses().find(c => normalizeClassKey(c.name) === rowClassKey);
+      if (!cls) {
+        cls = {
+          id: "cls-" + Date.now() + "-" + Math.floor(Math.random() * 10000),
+          name: "Kelas " + row.className,
+          kkm: 75,
+          status: "Sementara",
+          assessments: [
+            { id: "k_uh", name: "Ulangan", weight: 30, items: ["UH 1", "UH 2"] },
+            { id: "k_tgs", name: "Tugas", weight: 30, items: ["Tugas 1", "Tugas 2"] },
+            { id: "k_sum", name: "ASAS", weight: 30, items: ["ASAS"] },
+            { id: "k_sikap", name: "Sikap", weight: 10, items: ["Kehadiran", "Keaktifan"] }
+          ],
+          updated_at: now,
+          deleted_at: null
+        };
+        db.classes.push(cls);
+      }
+
+      student = {
+        id: "std-" + Date.now() + "-" + Math.floor(Math.random() * 100000),
+        nis: row.nis,
+        nisn: row.nisn || "",
+        name: row.name,
+        gender: "L",
+        class_id: cls.id,
+        scores: {},
+        note: "",
+        updated_at: now,
+        deleted_at: null
+      };
+      db.students.push(student);
+    } else if (!student.nisn && row.nisn) {
+      student.nisn = row.nisn;
+    }
+
+    if (!student.scores) student.scores = {};
+    student.scores._history = {
+      smt1: row.smt1,
+      smt2: row.smt2,
+      smt3: row.smt3,
+      smt4: row.smt4,
+      smt5: row.smt5,
+      smt6: row.smt6,
+      portalAvg: row.portalAvg,
+      classLabel: row.className
+    };
+    student.updated_at = now;
+    savedCount++;
+  });
+
+  persistAllToBackend();
+  showToast(`Berhasil menyimpan riwayat nilai rapor untuk ${savedCount} siswa!`, "success");
+  navigateTo("rapor-comparison");
+}
+
+// ==============================================================================
+// 6C. PERBANDINGAN NILAI RAPOR SEBELUMNYA VS SEMESTER 5 SAAT INI (UNTUK GURU)
+// ==============================================================================
+function renderRaporComparison(container) {
+  const classes = getActiveClasses();
+  if (compClassFilter !== "ALL" && !classes.some(c => c.id === compClassFilter)) {
+    compClassFilter = "ALL";
+  }
+
+  const allStudents = compClassFilter === "ALL" ? getActiveStudents() : getActiveStudents(compClassFilter);
+  const rows = [];
+
+  allStudents.forEach(s => {
+    const cls = classes.find(c => c.id === s.class_id);
+    if (!cls) return;
+    const hist = getStudentHistory(s);
+    const rawSmt5 = calculateFinalScore(s, cls);
+    const convSmt5 = getStudentConvertedScore(s);
+    const activeSmt5 = getEffectiveEraporScore(s, cls);
+    const roundSmt5 = Math.round(activeSmt5);
+
+    const prevRef = hist
+      ? (compBasisMode === "smt4" ? (hist.smt4 ?? hist.portalAvg) : (hist.portalAvg ?? hist.smt4))
+      : null;
+
+    const diff = prevRef !== null ? Math.round((roundSmt5 - prevRef) * 100) / 100 : null;
+    let trend = "NO_HIST";
+    if (diff !== null) {
+      if (diff > 0) trend = "NAIK";
+      else if (diff < 0) trend = "TURUN";
+      else trend = "TETAP";
+    }
+
+    rows.push({
+      student: s,
+      cls,
+      hist,
+      prevRef,
+      rawSmt5,
+      convSmt5,
+      activeSmt5,
+      roundSmt5,
+      diff,
+      trend
+    });
+  });
+
+  const withHist = rows.filter(r => r.prevRef !== null);
+  const countNaik = withHist.filter(r => r.trend === "NAIK").length;
+  const countTetap = withHist.filter(r => r.trend === "TETAP").length;
+  const countTurun = withHist.filter(r => r.trend === "TURUN").length;
+  const avgPrev = withHist.length ? (withHist.reduce((a, b) => a + b.prevRef, 0) / withHist.length).toFixed(2) : "-";
+  const avgSmt5 = rows.length ? (rows.reduce((a, b) => a + b.roundSmt5, 0) / rows.length).toFixed(2) : "-";
+
+  const filteredRows = rows.filter(r => {
+    if (compTrendFilter === "ALL") return true;
+    return r.trend === compTrendFilter;
+  });
+
+  container.innerHTML = `
+    ${withHist.length === 0 ? `
+      <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+          <strong><i class="bi bi-exclamation-triangle me-1"></i>Belum Ada Data Nilai Rapor Sebelumnya:</strong> Unggah file rekap rapor (Smt 3 / Smt 4) terlebih dahulu agar perbandingan dengan Semester 5 muncul otomatis.
+        </div>
+        <button class="btn btn-sm btn-warning fw-bold" onclick="navigateTo('import-data')">
+          <i class="bi bi-upload me-1"></i> Unggah Rekap Nilai Rapor
+        </button>
+      </div>
+    ` : ""}
+
+    <!-- RINGKASAN STATISTIK PERBANDINGAN -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-xl-3">
+        <div class="card card-modern p-3 h-100">
+          <small class="text-muted fw-semibold">RATA-RATA ${compBasisMode === 'smt4' ? 'RAPOR SMT 4' : 'PORTAL SEBELUMNYA'}</small>
+          <div class="d-flex align-items-center justify-content-between mt-2">
+            <h2 class="fw-bold mb-0 text-secondary">${avgPrev}</h2>
+            <span class="bg-secondary-subtle text-secondary p-2 rounded-3"><i class="bi bi-journal-bookmark fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card card-modern p-3 h-100">
+          <small class="text-muted fw-semibold">RATA-RATA RAPOR SMT 5 (${db.settings.useConvertedForErapor ? 'KONVERSI' : 'MURNI'})</small>
+          <div class="d-flex align-items-center justify-content-between mt-2">
+            <h2 class="fw-bold mb-0 text-primary">${avgSmt5}</h2>
+            <span class="bg-primary-subtle text-primary p-2 rounded-3"><i class="bi bi-award fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card card-modern p-3 h-100">
+          <small class="text-muted fw-semibold">SISWA NAIK / STABIL</small>
+          <div class="d-flex align-items-center justify-content-between mt-2">
+            <h2 class="fw-bold mb-0 text-success">${countNaik} <span class="fs-6 text-muted fw-normal">/ ${countTetap} tetap</span></h2>
+            <span class="bg-success-subtle text-success p-2 rounded-3"><i class="bi bi-graph-up-arrow fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="card card-modern p-3 h-100">
+          <small class="text-muted fw-semibold">PERLU PERHATIAN (TURUN)</small>
+          <div class="d-flex align-items-center justify-content-between mt-2">
+            <h2 class="fw-bold mb-0 text-danger">${countTurun} <span class="fs-6 text-muted fw-normal">siswa</span></h2>
+            <span class="bg-danger-subtle text-danger p-2 rounded-3"><i class="bi bi-graph-down-arrow fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FILTER & AKSI -->
+    <div class="card card-modern p-3 mb-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Filter Kelas:</label>
+          <select class="form-select fw-semibold" onchange="compClassFilter=this.value; renderCurrentView()">
+            <option value="ALL" ${compClassFilter === 'ALL' ? 'selected' : ''}>Semua Kelas (${rows.length} Siswa)</option>
+            ${classes.map(c => `<option value="${c.id}" ${compClassFilter === c.id ? 'selected' : ''}>${c.name}</option>`).join("")}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Pembanding Rapor Sebelumnya:</label>
+          <select class="form-select" onchange="compBasisMode=this.value; renderCurrentView()">
+            <option value="smt4" ${compBasisMode === 'smt4' ? 'selected' : ''}>Nilai Rapor Semester 4</option>
+            <option value="portal" ${compBasisMode === 'portal' ? 'selected' : ''}>Rata-Rata Portal (Smt 3 & 4)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold text-muted mb-1">Filter Tren Perkembangan:</label>
+          <select class="form-select" onchange="compTrendFilter=this.value; renderCurrentView()">
+            <option value="ALL" ${compTrendFilter === 'ALL' ? 'selected' : ''}>Semua Tren (${rows.length})</option>
+            <option value="NAIK" ${compTrendFilter === 'NAIK' ? 'selected' : ''}>Naik (${countNaik})</option>
+            <option value="TETAP" ${compTrendFilter === 'TETAP' ? 'selected' : ''}>Tetap / Stabil (${countTetap})</option>
+            <option value="TURUN" ${compTrendFilter === 'TURUN' ? 'selected' : ''}>Turun (${countTurun})</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-flex justify-content-md-end">
+          <button class="btn btn-success w-100" ${rows.length === 0 ? 'disabled' : ''} onclick="downloadComparisonExcel()">
+            <i class="bi bi-file-earmark-excel me-1"></i> Ekspor Perbandingan (.xlsx)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TABEL PERBANDINGAN -->
+    <div class="card card-modern">
+      <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h6 class="fw-bold mb-0">Tabel Perbandingan Nilai Sebelumnya vs Semester 5 Saat Ini</h6>
+          <small class="text-muted">
+            Sumber Nilai Rapor Smt 5 aktif: <strong>${db.settings.useConvertedForErapor ? 'Nilai Konversi' : 'Nilai Akhir Murni'}</strong>
+            (<a href="#" onclick="navigateTo('grade-conversion'); return false;">ubah kebijakan di menu Konversi Nilai</a>)
+          </small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary px-3 py-2">${filteredRows.length} Siswa</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="text-center" style="width:45px;">No</th>
+              <th>Kelas</th>
+              <th>NIS</th>
+              <th>Nama Siswa (A–Z)</th>
+              <th class="text-center">Smt 3</th>
+              <th class="text-center">Smt 4</th>
+              <th class="text-center">Rata² Portal</th>
+              <th class="text-center">Smt 5 (Murni)</th>
+              <th class="text-center">Smt 5 (Konversi)</th>
+              <th class="text-center bg-primary-subtle text-primary">Rapor Smt 5 (Bulat)</th>
+              <th class="text-center">Selisih vs ${compBasisMode === 'smt4' ? 'Smt 4' : 'Portal'}</th>
+              <th class="text-center">Status Tren</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredRows.length === 0 ? `<tr><td colspan="12" class="text-center text-muted py-4">Tidak ada data siswa untuk ditampilkan.</td></tr>` : filteredRows.map((r, idx) => {
+              let diffStr = "-";
+              let trendBadge = `<span class="badge bg-light text-muted border">Belum Ada Riwayat</span>`;
+              if (r.diff !== null) {
+                diffStr = (r.diff > 0 ? "+" : "") + r.diff;
+                if (r.trend === "NAIK") {
+                  trendBadge = `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-arrow-up-short"></i>Naik</span>`;
+                } else if (r.trend === "TURUN") {
+                  trendBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-arrow-down-short"></i>Turun</span>`;
+                } else {
+                  trendBadge = `<span class="badge bg-secondary-subtle text-dark border">Tetap</span>`;
+                }
+              }
+
+              return `
+                <tr>
+                  <td class="text-center text-muted">${idx + 1}</td>
+                  <td><span class="badge bg-secondary-subtle text-dark">${r.cls.name}</span></td>
+                  <td class="small">${r.student.nis}</td>
+                  <td class="fw-bold">${r.student.name}</td>
+                  <td class="text-center">${r.hist?.smt3 ?? '-'}</td>
+                  <td class="text-center fw-semibold">${r.hist?.smt4 ?? '-'}</td>
+                  <td class="text-center text-muted">${r.hist?.portalAvg ?? '-'}</td>
+                  <td class="text-center">${r.rawSmt5.toFixed(2)}</td>
+                  <td class="text-center text-success fw-semibold">${r.convSmt5 !== null ? r.convSmt5.toFixed(2) : '-'}</td>
+                  <td class="text-center fw-bold fs-6 text-primary bg-primary-subtle bg-opacity-25">${r.roundSmt5}</td>
+                  <td class="text-center fw-bold ${r.diff > 0 ? 'text-success' : (r.diff < 0 ? 'text-danger' : 'text-muted')}">${diffStr}</td>
+                  <td class="text-center">${trendBadge}</td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function downloadComparisonExcel() {
+  const classes = getActiveClasses();
+  const targetClasses = compClassFilter === "ALL" ? classes : classes.filter(c => c.id === compClassFilter);
+  const wb = XLSX.utils.book_new();
+
+  targetClasses.forEach(cls => {
+    const students = getActiveStudents(cls.id);
+    const sheetRows = students.map((s, idx) => {
+      const hist = getStudentHistory(s);
+      const rawSmt5 = calculateFinalScore(s, cls);
+      const convSmt5 = getStudentConvertedScore(s);
+      const activeSmt5 = getEffectiveEraporScore(s, cls);
+      const roundSmt5 = Math.round(activeSmt5);
+      const prevRef = hist ? (compBasisMode === "smt4" ? (hist.smt4 ?? hist.portalAvg) : (hist.portalAvg ?? hist.smt4)) : null;
+      const diff = prevRef !== null ? (roundSmt5 - prevRef) : null;
+      const status = diff === null ? "Belum Ada Riwayat" : (diff > 0 ? "Naik" : (diff < 0 ? "Turun" : "Tetap"));
+
+      return {
+        "No": idx + 1,
+        "NIS": s.nis,
+        "NISN": s.nisn || "",
+        "Nama Siswa": s.name,
+        "Kelas": cls.name,
+        "Smt 1": hist?.smt1 ?? "-",
+        "Smt 2": hist?.smt2 ?? "-",
+        "Smt 3": hist?.smt3 ?? "-",
+        "Smt 4": hist?.smt4 ?? "-",
+        "Rata-Rata Portal": hist?.portalAvg ?? "-",
+        "Smt 5 (Nilai Murni)": rawSmt5,
+        "Smt 5 (Nilai Konversi)": convSmt5 !== null ? convSmt5 : "-",
+        "Rapor Smt 5 (Bulat)": roundSmt5,
+        "Selisih": diff !== null ? diff : "-",
+        "Keterangan Tren": status
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(sheetRows.length ? sheetRows : [{ Info: "Belum ada siswa" }]);
+    XLSX.utils.book_append_sheet(wb, ws, cls.name.substring(0, 30));
+  });
+
+  XLSX.writeFile(wb, "Perbandingan_Rapor_Sebelumnya_vs_Smt5.xlsx");
+  showToast("File Excel Perbandingan Rapor berhasil diunduh!", "success");
 }
 
 // ==============================================================================
