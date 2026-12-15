@@ -996,16 +996,22 @@ function renderDashboard(container) {
               <th class="text-center">Jumlah Siswa</th>
               <th>Komponen & Jumlah Penilaian</th>
               <th class="text-center">KKM</th>
+              <th class="text-center">Min–Maks Murni</th>
+              <th class="text-center">Min–Maks Konversi</th>
               <th class="text-center">Rata-rata</th>
               <th class="text-center">Tuntas</th>
               <th class="text-center">Status</th>
             </tr>
           </thead>
           <tbody>
-            ${classes.length === 0 ? `<tr><td colspan="7" class="text-center text-muted py-4">Belum ada data kelas.</td></tr>` : classes.map(c => {
+            ${classes.length === 0 ? `<tr><td colspan="9" class="text-center text-muted py-4">Belum ada data kelas.</td></tr>` : classes.map(c => {
               const clsStudents = getActiveStudents(c.id);
+              const rawScores = clsStudents.map(s => calculateFinalScore(s, c));
+              const convScores = clsStudents.map(s => getStudentConvertedScore(s)).filter(v => v !== null);
+              const rawRange = rawScores.length ? `${Math.min(...rawScores).toFixed(2)} – ${Math.max(...rawScores).toFixed(2)}` : "-";
+              const convRange = convScores.length ? `${Math.min(...convScores).toFixed(2)} – ${Math.max(...convScores).toFixed(2)}` : "-";
               const avg = clsStudents.length
-                ? (clsStudents.reduce((acc, s) => acc + calculateFinalScore(s, c), 0) / clsStudents.length).toFixed(2)
+                ? (rawScores.reduce((acc, v) => acc + v, 0) / clsStudents.length).toFixed(2)
                 : "-";
               const tuntas = clsStudents.filter(s => calculateFinalScore(s, c) >= c.kkm).length;
               return `
@@ -1017,7 +1023,9 @@ function renderDashboard(container) {
                     return `<span class="badge bg-light text-dark border me-1">${a.name} (${a.weight}% • ${a.items.length} nilai)</span>`;
                   }).join(" ")}</td>
                   <td class="text-center fw-semibold">${c.kkm}</td>
-                  <td class="text-center fw-bold text-primary">${avg}</td>
+                  <td class="text-center fw-semibold text-primary">${rawRange}</td>
+                  <td class="text-center fw-semibold text-success">${convRange}</td>
+                  <td class="text-center fw-bold text-dark">${avg}</td>
                   <td class="text-center">${tuntas} / ${clsStudents.length}</td>
                   <td class="text-center">
                     <span class="badge ${c.status === 'Final' ? 'bg-success' : 'bg-warning text-dark'}">${c.status}</span>
@@ -1128,7 +1136,19 @@ function buildRecapTableHtml(students, classes, selectedCls) {
     ? selectedCls.assessments.map(a => `<th class="text-center">${a.name}<br><small class="text-muted fw-normal">(${a.weight}%)</small></th>`).join("")
     : `<th class="text-center">Rincian Rata-Rata Komponen</th>`;
 
+  const rawList = students.map(s => {
+    const c = classes.find(x => x.id === s.class_id);
+    return c ? calculateFinalScore(s, c) : null;
+  }).filter(v => v !== null);
+  const convList = students.map(s => getStudentConvertedScore(s)).filter(v => v !== null);
+  const rawMinMax = rawList.length ? `${Math.min(...rawList).toFixed(2)} – ${Math.max(...rawList).toFixed(2)}` : "-";
+  const convMinMax = convList.length ? `${Math.min(...convList).toFixed(2)} – ${Math.max(...convList).toFixed(2)}` : "-";
+
   return `
+    <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap gap-3 align-items-center small">
+      <span><i class="bi bi-bar-chart-line text-primary me-1"></i><strong>Nilai Akhir (Sebelum Konversi):</strong> Terendah <span class="badge bg-primary-subtle text-primary">${rawList.length ? Math.min(...rawList).toFixed(2) : '-'}</span> • Tertinggi <span class="badge bg-primary-subtle text-primary">${rawList.length ? Math.max(...rawList).toFixed(2) : '-'}</span></span>
+      <span><i class="bi bi-magic text-success me-1"></i><strong>Nilai Akhir (Sesudah Konversi):</strong> Terendah <span class="badge bg-success-subtle text-success">${convList.length ? Math.min(...convList).toFixed(2) : '-'}</span> • Tertinggi <span class="badge bg-success-subtle text-success">${convList.length ? Math.max(...convList).toFixed(2) : '-'}</span></span>
+    </div>
     <table class="table table-hover table-bordered align-middle mb-0">
       <thead class="table-light">
         <tr>
