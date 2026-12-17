@@ -203,27 +203,7 @@
   <span>Buka Aplikasi CBT Pro</span>
 </button>
 
-<!-- Submenu CBT Pro -->
-<div id="cbt-submenu" style="padding-left: 18px; display: none;">
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('dashboard')">
-    <i class="bi bi-grid"></i> <span>Dashboard CBT</span>
-  </button>
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('banks')">
-    <i class="bi bi-collection"></i> <span>Bank Soal</span>
-  </button>
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('exams')">
-    <i class="bi bi-calendar-check"></i> <span>Manajemen Ujian</span>
-  </button>
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('results')">
-    <i class="bi bi-award"></i> <span>Laporan Hasil Ujian</span>
-  </button>
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('analysis')">
-    <i class="bi bi-bar-chart-line"></i> <span>Analisis Butir Soal</span>
-  </button>
-  <button class="sidebar-link" style="font-size: 0.85rem; padding: 6px 12px;" onclick="openCbtSubmenu('monitoring')">
-    <i class="bi bi-shield-check"></i> <span>Monitoring & Reset</span>
-  </button>
-</div>
+
       <div class="nav-section-title">Kelola Nilai & Kelas</div>
       <button class="sidebar-link" data-view="dashboard" onclick="navigateTo('dashboard')">
         <i class="bi bi-speedometer2"></i>
@@ -357,21 +337,36 @@
   <script src="app.js?v=20261214-v11"></script>
   <script>
   function openCbtSubmenu(tab) {
-    // Tampilkan daftar submenu CBT di sidebar
-    const sub = document.getElementById('cbt-submenu');
-    if (sub) sub.style.display = 'block';
+  // 1. Sembunyikan area konten MathGrade & tampilkan iframe CBT
+  const mainWrapper = document.getElementById('main-wrapper');
+  const cbtView = document.getElementById('view-cbt-embed');
+  if (mainWrapper && cbtView) {
+    Array.from(mainWrapper.children).forEach(el => {
+      if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
+        el.style.display = 'none';
+      }
+    });
+    cbtView.style.display = 'block';
+  }
 
-    // Sembunyikan area konten utama MathGrade (elemen saudara setelah #view-cbt-embed)
-    const mainWrapper = document.getElementById('main-wrapper');
-    const cbtView = document.getElementById('view-cbt-embed');
-    if (mainWrapper && cbtView) {
-      Array.from(mainWrapper.children).forEach(el => {
-        if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
-          el.style.display = 'none';
-        }
-      });
-      cbtView.style.display = 'block';
-    }
+  // 2. Muat CBT Pro 1 kali agar sesi login tetap terjaga
+  const iframe = document.getElementById('cbtIframe');
+  if (iframe && !iframe.dataset.loaded) {
+    iframe.src = './cbt/';
+    iframe.dataset.loaded = 'true';
+  }
+
+  // 3. Tandai menu aktif
+  document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+  const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
+  if (mainBtn) mainBtn.classList.add('active');
+
+  // 4. Otomatis sembunyikan sidebar MathGrade agar TIDAK double sidebar
+  const sidebar = document.querySelector('.sidebar, #sidebar');
+  if (sidebar && !sidebar.classList.contains('collapsed') && typeof toggleSidebar === 'function') {
+    toggleSidebar();
+  }
+}
 
     // Muat CBT Pro 1 kali agar sesi login tetap terjaga
     const iframe = document.getElementById('cbtIframe');
