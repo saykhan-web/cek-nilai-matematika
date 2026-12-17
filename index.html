@@ -197,9 +197,25 @@
         <span>Halaman Cek Nilai</span>
       </button>
       <div class="nav-section-title">Data Master</div>
-      <button class="sidebar-link" data-view="data-master" onclick="openDataMaster()">
-        <i class="bi bi-database-gear"></i>
-        <span>Data Master & Sinkron</span>
+      <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
+        <i class="bi bi-person-badge"></i>
+        <span>Data Guru</span>
+      </button>
+      <button class="sidebar-link" data-view="dm-siswa" onclick="openDataMaster('siswa')">
+        <i class="bi bi-people"></i>
+        <span>Data Siswa</span>
+      </button>
+      <button class="sidebar-link" data-view="dm-mapel" onclick="openDataMaster('mapel')">
+        <i class="bi bi-book"></i>
+        <span>Data Mapel</span>
+      </button>
+      <button class="sidebar-link" data-view="dm-kelas" onclick="openDataMaster('kelas')">
+        <i class="bi bi-building"></i>
+        <span>Data Kelas</span>
+      </button>
+      <button class="sidebar-link" data-view="dm-sync" onclick="openDataMaster('sync')">
+        <i class="bi bi-arrow-repeat"></i>
+        <span>Sinkron ke CBT Pro</span>
       </button>
       <div class="nav-section-title">Ujian Online (CBT)</div>
       <button class="sidebar-link" data-view="cbt-embed" onclick="openCbtSubmenu('dashboard')">
