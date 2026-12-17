@@ -436,6 +436,40 @@
     </div>
   </div>
 
+  <!-- MODAL NAIKKAN KELAS -->
+  <div class="modal fade" id="promoteModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-warning text-dark">
+          <h6 class="modal-title fw-bold"><i class="bi bi-arrow-up-circle me-1"></i> Naikkan Kelas</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form onsubmit="submitPromoteClass(event)">
+          <div class="modal-body">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Kelas Asal</label>
+              <select id="promoFromClass" name="fromClass" class="form-select form-select-sm" required></select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Kelas Tujuan Baru</label>
+              <input id="promoToClass" name="toClass" class="form-control form-control-sm" placeholder="Contoh: XI A" required />
+            </div>
+            <div class="small text-muted">Seluruh siswa pada kelas asal akan dipindahkan ke kelas tujuan.</div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-warning btn-sm fw-semibold" id="btnSubmitPromote">
+              <i class="bi bi-check2-circle me-1"></i> Proses Naik Kelas
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input File Excel Tersembunyi untuk Impor Siswa -->
+  <input type="file" id="dmImportExcelInput" accept=".xlsx,.xls" style="display:none" onchange="handleImportSiswaExcel(event)" />
+
   <!-- TOAST CONTAINER -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 
@@ -496,6 +530,9 @@
     let currentDmSection = 'guru';
     let currentDmRows = [];
     let dmModalInstance = null;
+    let promoteModalInstance = null;
+    let dmSelectedClass = '';
+    let dmSearchQuery = '';
 
     // Tampilkan tabel CRUD Data Master langsung dari Supabase
     async function openDataMaster(section = 'guru') {
@@ -547,21 +584,20 @@
       try {
         if (section === 'guru') {
           titleEl.textContent = 'Data Master: Guru';
-          subtitleEl.textContent = 'Kelola akun & profil guru pengampu (skema cbt.users).';
+          subtitleEl.textContent = 'Kelola NIP dan nama lengkap guru pengampu.';
           const { data, error } = await client.schema('cbt').from('users').select('*').order('full_name');
           if (error) throw error;
           currentDmRows = data || [];
-          renderCrudTable(contentEl, 'guru', ['No', 'Username / NIP', 'Nama Lengkap', 'Peran'],
-            currentDmRows.map((r, i) => [i + 1, r.username || '-', r.full_name || '-', r.role || '-']));
+          renderCrudTable(contentEl, 'guru', ['No', 'NIP', 'Nama Lengkap'],
+            currentDmRows.map((r, i) => [i + 1, r.nip || r.username || '-', r.full_name || '-']));
         }
         else if (section === 'siswa') {
-          titleEl.textContent = 'Data Master: Siswa';
-          subtitleEl.textContent = 'Data induk siswa (Username CBT: NIS | Password: NISN / NIS).';
+          titleEl.textContent = 'Manajemen Data Siswa';
+          subtitleEl.textContent = 'Kelola peserta secara manual, impor Excel (.xlsx), atau naikkan kelas massal.';
           const { data, error } = await client.from('students').select('*').order('class_name').order('name');
           if (error) throw error;
           currentDmRows = data || [];
-          renderCrudTable(contentEl, 'siswa', ['No', 'NIS', 'NISN', 'Nama Siswa', 'Kelas'],
-            currentDmRows.map((r, i) => [i + 1, r.nis || '-', r.nisn || '-', r.name || '-', r.class_name || '-']));
+          renderSiswaTable(contentEl);
         }
         else if (section === 'mapel') {
           titleEl.textContent = 'Data Master: Mata Pelajaran';
@@ -586,6 +622,201 @@
       }
     }
 
+    // Tampilan khusus Manajemen Data Siswa
+    function renderSiswaTable(container) {
+      const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
+      const classOptions = classes.map(c => `<option value="${c}" ${dmSelectedClass === c ? 'selected' : ''}>${c}</option>`).join('');
+
+      container.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+          <button class="btn btn-outline-secondary btn-sm" onclick="downloadTemplateSiswa()">
+            <i class="bi bi-file-earmark-arrow-down me-1"></i> Download Template Excel Siswa
+          </button>
+          <button class="btn btn-success btn-sm" onclick="document.getElementById('dmImportExcelInput').click()">
+            <i class="bi bi-file-earmark-excel me-1"></i> Impor File Excel (.xlsx)
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="openDmModal('siswa', -1)">
+            <i class="bi bi-person-plus-fill me-1"></i> Tambah Siswa
+          </button>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <input type="text" class="form-control form-control-sm" style="max-width:220px;" placeholder="Cari NIS, NISN, atau Nama..."
+            value="${dmSearchQuery}" oninput="dmSearchQuery=this.value; updateSiswaRows();" />
+          <select class="form-select form-select-sm" style="max-width:190px;" onchange="dmSelectedClass=this.value; updateSiswaRows();">
+            <option value="">-- Semua Kelas --</option>
+            ${classOptions}
+          </select>
+          <button class="btn btn-warning btn-sm fw-semibold text-dark" onclick="openPromoteModal()">
+            <i class="bi bi-arrow-up-circle me-1"></i> Naikkan Kelas
+          </button>
+          <button class="btn btn-sm fw-semibold text-white" style="background:#d97706;" onclick="deleteSiswaByClass()">
+            <i class="bi bi-person-dash me-1"></i> Hapus Siswa Kelas Ini
+          </button>
+          <button class="btn btn-danger btn-sm fw-semibold" onclick="deleteAllSiswa()">
+            <i class="bi bi-trash me-1"></i> Hapus Semua Siswa
+          </button>
+        </div>
+
+        <div class="table-responsive" style="max-height: 58vh; overflow-y: auto;">
+          <table class="table table-hover align-middle mb-0" id="dmSiswaTable">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>NIS</th>
+                <th>NISN</th>
+                <th>Nama Lengkap Siswa</th>
+                <th>Kelas</th>
+                <th class="text-end" style="width:110px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dmSiswaTbody"></tbody>
+          </table>
+        </div>
+        <div class="text-muted small mt-2" id="dmSiswaCount"></div>`;
+
+      updateSiswaRows();
+    }
+
+    function updateSiswaRows() {
+      const tbody = document.getElementById('dmSiswaTbody');
+      const countEl = document.getElementById('dmSiswaCount');
+      if (!tbody) return;
+      const q = (dmSearchQuery || '').toLowerCase();
+
+      const filtered = currentDmRows
+        .map((r, idx) => ({ r, idx }))
+        .filter(({ r }) => {
+          const matchClass = !dmSelectedClass || r.class_name === dmSelectedClass;
+          const matchText = !q ||
+            (r.nis || '').toLowerCase().includes(q) ||
+            (r.nisn || '').toLowerCase().includes(q) ||
+            (r.name || '').toLowerCase().includes(q);
+          return matchClass && matchText;
+        });
+
+      tbody.innerHTML = filtered.length
+        ? filtered.map(({ r, idx }) => `
+            <tr>
+              <td class="fw-bold">${r.nis || '-'}</td>
+              <td>${r.nisn || '-'}</td>
+              <td>${r.name || '-'}</td>
+              <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">${r.class_name || '-'}</span></td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" title="Edit" onclick="openDmModal('siswa', ${idx})">
+                  <i class="bi bi-pencil-fill"></i>
+                </button>
+                <button class="btn btn-sm btn-danger py-0 px-2" title="Hapus" onclick="deleteDmRow('siswa', ${idx})">
+                  <i class="bi bi-trash-fill"></i>
+                </button>
+              </td>
+            </tr>`).join('')
+        : `<tr><td colspan="5" class="text-center text-muted py-4">Tidak ada data siswa yang cocok.</td></tr>`;
+
+      if (countEl) countEl.innerHTML = `Menampilkan <strong>${filtered.length}</strong> dari <strong>${currentDmRows.length}</strong> siswa`;
+    }
+
+    // Download template Excel Siswa (.xlsx)
+    function downloadTemplateSiswa() {
+      const ws = XLSX.utils.json_to_sheet([
+        { NIS: '2627.10.001', NISN: '0123456789', 'Nama Lengkap Siswa': 'CONTOH NAMA SISWA', Kelas: 'X K' }
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Template_Siswa');
+      XLSX.writeFile(wb, 'Template_Data_Siswa.xlsx');
+    }
+
+    // Impor file Excel Siswa (.xlsx) ke Supabase
+    async function handleImportSiswaExcel(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf);
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        const payload = rows.map(r => ({
+          nis: String(r.NIS || r.nis || '').trim(),
+          nisn: String(r.NISN || r.nisn || '').trim(),
+          name: String(r['Nama Lengkap Siswa'] || r.Nama || r.name || '').trim(),
+          class_name: String(r.Kelas || r.class_name || '').trim()
+        })).filter(r => r.nis && r.name);
+
+        if (!payload.length) return alert('File Excel kosong atau format kolom tidak sesuai template.');
+        const { error } = await client.from('students').insert(payload);
+        if (error) throw error;
+        alert(`Berhasil mengimpor ${payload.length} siswa.`);
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal impor Excel: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    // Modal Naikkan Kelas
+    function openPromoteModal() {
+      const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
+      if (!classes.length) return alert('Belum ada data kelas siswa.');
+      document.getElementById('promoFromClass').innerHTML = classes.map(c =>
+        `<option value="${c}" ${dmSelectedClass === c ? 'selected' : ''}>${c}</option>`).join('');
+      document.getElementById('promoToClass').value = '';
+      if (!promoteModalInstance) promoteModalInstance = new bootstrap.Modal(document.getElementById('promoteModal'));
+      promoteModalInstance.show();
+    }
+
+    async function submitPromoteClass(e) {
+      e.preventDefault();
+      const fromClass = document.getElementById('promoFromClass').value;
+      const toClass = document.getElementById('promoToClass').value.trim();
+      if (!fromClass || !toClass || fromClass === toClass) return alert('Kelas tujuan harus berbeda dari kelas asal.');
+      if (!confirm(`Pindahkan seluruh siswa dari kelas "${fromClass}" ke "${toClass}"?`)) return;
+
+      const client = getSupa();
+      const btn = document.getElementById('btnSubmitPromote');
+      btn.disabled = true;
+      try {
+        const { error } = await client.from('students').update({ class_name: toClass }).eq('class_name', fromClass);
+        if (error) throw error;
+        promoteModalInstance.hide();
+        dmSelectedClass = toClass;
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menaikkan kelas: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteSiswaByClass() {
+      if (!dmSelectedClass) return alert('Pilih kelas terlebih dahulu pada dropdown filter kelas.');
+      if (!confirm(`Yakin ingin menghapus SEMUA siswa di kelas "${dmSelectedClass}"?`)) return;
+      const client = getSupa();
+      try {
+        const { error } = await client.from('students').delete().eq('class_name', dmSelectedClass);
+        if (error) throw error;
+        dmSelectedClass = '';
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menghapus siswa kelas ini: ' + err.message);
+      }
+    }
+
+    async function deleteAllSiswa() {
+      if (!confirm('PERINGATAN: Yakin ingin menghapus SELURUH data siswa?')) return;
+      const client = getSupa();
+      try {
+        const { error } = await client.from('students').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        if (error) throw error;
+        dmSelectedClass = '';
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menghapus semua siswa: ' + err.message);
+      }
+    }
+
+    // Tabel CRUD umum untuk Guru (NIP, Nama Lengkap), Mapel, dan Kelas
     function renderCrudTable(container, section, headers, rows) {
       const thead = headers.map(h => `<th>${h}</th>`).join('') + `<th class="text-end" style="width:120px;">Aksi</th>`;
       const tbody = rows.length
@@ -644,20 +875,15 @@
 
       if (section === 'guru') {
         body.innerHTML = `
-          <div class="mb-2"><label class="form-label small fw-semibold">Username / NIP</label>
-            <input name="username" class="form-control form-control-sm" value="${row.username || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">NIP</label>
+            <input name="nip" class="form-control form-control-sm" value="${row.nip || row.username || ''}" required /></div>
           <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label>
-            <input name="full_name" class="form-control form-control-sm" value="${row.full_name || ''}" required /></div>
-          <div class="mb-2"><label class="form-label small fw-semibold">Peran</label>
-            <select name="role" class="form-select form-select-sm">
-              <option value="guru" ${row.role === 'guru' ? 'selected' : ''}>Guru</option>
-              <option value="admin" ${row.role === 'admin' ? 'selected' : ''}>Admin</option>
-            </select></div>`;
+            <input name="full_name" class="form-control form-control-sm" value="${row.full_name || ''}" required /></div>`;
       } else if (section === 'siswa') {
         body.innerHTML = `
           <div class="mb-2"><label class="form-label small fw-semibold">NIS</label>
             <input name="nis" class="form-control form-control-sm" value="${row.nis || ''}" required /></div>
-          <div class="mb-2"><label class="form-label small fw-semibold">NISN (Password CBT)</label>
+          <div class="mb-2"><label class="form-label small fw-semibold">NISN</label>
             <input name="nisn" class="form-control form-control-sm" value="${row.nisn || ''}" /></div>
           <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap Siswa</label>
             <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>
@@ -696,8 +922,9 @@
       try {
         let res;
         if (section === 'guru') {
+          const guruPayload = { username: payload.nip, full_name: payload.full_name, role: isEdit ? (oldRow.role || 'guru') : 'guru' };
           const tbl = client.schema('cbt').from('users');
-          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+          res = isEdit ? await tbl.update(guruPayload).eq('id', oldRow.id) : await tbl.insert(guruPayload);
         } else if (section === 'siswa') {
           const tbl = client.from('students');
           res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
