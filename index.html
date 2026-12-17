@@ -21,7 +21,6 @@
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
       overflow-x: hidden;
     }
-    /* Sidebar Styling — Tersembunyi sepenuhnya saat mode siswa */
     #sidebar {
       width: var(--sidebar-width);
       min-height: 100vh;
@@ -36,12 +35,8 @@
       display: none;
       flex-direction: column;
     }
-    body.teacher-mode #sidebar {
-      display: flex;
-    }
-    #sidebar.collapsed {
-      margin-left: calc(var(--sidebar-width) * -1);
-    }
+    body.teacher-mode #sidebar { display: flex; }
+    #sidebar.collapsed { margin-left: calc(var(--sidebar-width) * -1); }
     #main-wrapper {
       margin-left: 0;
       transition: margin-left 0.3s ease;
@@ -49,14 +44,10 @@
       display: flex;
       flex-direction: column;
     }
-    body.teacher-mode #main-wrapper {
-      margin-left: var(--sidebar-width);
-    }
-    body.teacher-mode #main-wrapper.expanded {
-      margin-left: 0;
-    }
+    body.teacher-mode #main-wrapper { margin-left: var(--sidebar-width); }
+    body.teacher-mode #main-wrapper.expanded { margin-left: 0; }
     .sidebar-brand {
-      padding: 1.25rem 1.25rem;
+      padding: 1.25rem;
       border-bottom: 1px solid rgba(255,255,255,0.08);
       background: rgba(15, 23, 42, 0.95);
       flex-shrink: 0;
@@ -66,15 +57,11 @@
       flex-grow: 1;
       overflow-y: auto;
     }
-    /* Scrollbar tipis & rapi untuk sidebar */
-    .sidebar-nav::-webkit-scrollbar {
-      width: 5px;
-    }
+    .sidebar-nav::-webkit-scrollbar { width: 5px; }
     .sidebar-nav::-webkit-scrollbar-thumb {
       background: rgba(148, 163, 184, 0.35);
       border-radius: 4px;
     }
-    /* Dropdown / Accordion Sidebar */
     .nav-section-toggle {
       display: flex;
       align-items: center;
@@ -90,16 +77,9 @@
       padding: 0.75rem 0.85rem 0.35rem;
       cursor: pointer;
     }
-    .nav-section-toggle:hover {
-      color: #ffffff;
-    }
-    .nav-section-items {
-      display: none;
-      flex-direction: column;
-    }
-    .nav-section-items.open {
-      display: flex;
-    }
+    .nav-section-toggle:hover { color: #ffffff; }
+    .nav-section-items { display: none; flex-direction: column; }
+    .nav-section-items.open { display: flex; }
     .nav-section-title {
       font-size: 0.7rem;
       text-transform: uppercase;
@@ -126,10 +106,7 @@
       width: 100%;
       text-align: left;
     }
-    .sidebar-link:hover {
-      background: var(--sidebar-hover);
-      color: #ffffff;
-    }
+    .sidebar-link:hover { background: var(--sidebar-hover); color: #ffffff; }
     .sidebar-link.active {
       background: var(--sidebar-active);
       color: #ffffff;
@@ -143,68 +120,31 @@
       z-index: 1040;
     }
     @media (max-width: 991.98px) {
-      #sidebar {
-        transform: translateX(-100%);
-        margin-left: 0 !important;
-      }
-      body.teacher-mode #sidebar.mobile-open {
-        transform: translateX(0);
-      }
-      body.teacher-mode #sidebar.mobile-open + .sidebar-backdrop {
-        display: block;
-      }
-      body.teacher-mode #main-wrapper {
-        margin-left: 0 !important;
-      }
+      #sidebar { transform: translateX(-100%); margin-left: 0 !important; }
+      body.teacher-mode #sidebar.mobile-open { transform: translateX(0); }
+      body.teacher-mode #sidebar.mobile-open + .sidebar-backdrop { display: block; }
+      body.teacher-mode #main-wrapper { margin-left: 0 !important; }
     }
     .table-matrix th.sticky-col,
     .table-matrix td.sticky-col {
-      position: sticky;
-      left: 0;
-      background-color: #ffffff;
-      z-index: 2;
+      position: sticky; left: 0; background-color: #ffffff; z-index: 2;
       box-shadow: 2px 0 5px rgba(0,0,0,0.04);
     }
-    .table-matrix thead th.sticky-col {
-      background-color: #f8fafc;
-      z-index: 3;
-    }
-    .score-input {
-      width: 74px;
-      text-align: center;
-      font-weight: 600;
-      padding: 0.3rem 0.4rem;
-    }
-    .hero-student {
-      background: var(--primary-grad);
-      color: white;
-      border-radius: 1rem;
-    }
-    .card-modern {
-      border: none;
-      border-radius: 0.9rem;
-      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
-    }
+    .table-matrix thead th.sticky-col { background-color: #f8fafc; z-index: 3; }
+    .score-input { width: 74px; text-align: center; font-weight: 600; padding: 0.3rem 0.4rem; }
+    .hero-student { background: var(--primary-grad); color: white; border-radius: 1rem; }
+    .card-modern { border: none; border-radius: 0.9rem; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05); }
     @media print {
-      #sidebar, .topbar-nav, .no-print {
-        display: none !important;
-      }
-      #main-wrapper {
-        margin-left: 0 !important;
-      }
-      body {
-        background: #fff !important;
-      }
-      .card-modern {
-        box-shadow: none !important;
-        border: 1px solid #cbd5e1 !important;
-      }
+      #sidebar, .topbar-nav, .no-print { display: none !important; }
+      #main-wrapper { margin-left: 0 !important; }
+      body { background: #fff !important; }
+      .card-modern { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
     }
   </style>
 </head>
 <body>
 
-  <!-- SIDEBAR (Hanya tampil setelah Guru login dengan PIN) -->
+  <!-- SIDEBAR -->
   <aside id="sidebar">
     <div class="sidebar-brand d-flex align-items-center justify-content-between">
       <div class="d-flex align-items-center gap-2">
@@ -228,17 +168,13 @@
     </div>
 
     <div class="sidebar-nav">
-      <!-- Seksi: Tampilan Siswa -->
       <div class="nav-section-title">Tampilan Siswa</div>
       <button class="sidebar-link active" data-view="student-portal" onclick="navigateTo('student-portal')">
-        <i class="bi bi-search"></i>
-        <span>Halaman Cek Nilai</span>
+        <i class="bi bi-search"></i><span>Halaman Cek Nilai</span>
       </button>
 
-      <!-- Seksi: Data Master (Accordion) -->
       <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-master', this)">
-        <span>Data Master</span>
-        <i class="bi bi-chevron-down"></i>
+        <span>Data Master</span><i class="bi bi-chevron-down"></i>
       </button>
       <div id="sec-master" class="nav-section-items open">
         <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
@@ -258,10 +194,8 @@
         </button>
       </div>
 
-      <!-- Seksi: Ujian Online (CBT) (Accordion) -->
       <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-cbt', this)">
-        <span>Ujian Online (CBT)</span>
-        <i class="bi bi-chevron-down"></i>
+        <span>Ujian Online (CBT)</span><i class="bi bi-chevron-down"></i>
       </button>
       <div id="sec-cbt" class="nav-section-items open">
         <button class="sidebar-link" data-view="cbt-embed" onclick="openCbtSubmenu('dashboard')">
@@ -269,10 +203,8 @@
         </button>
       </div>
 
-      <!-- Seksi: Kelola Nilai & Kelas (Accordion) -->
       <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-nilai', this)">
-        <span>Kelola Nilai & Kelas</span>
-        <i class="bi bi-chevron-down"></i>
+        <span>Kelola Nilai & Kelas</span><i class="bi bi-chevron-down"></i>
       </button>
       <div id="sec-nilai" class="nav-section-items open">
         <button class="sidebar-link" data-view="dashboard" onclick="navigateTo('dashboard')">
@@ -321,7 +253,6 @@
 
   <!-- MAIN CONTENT WRAPPER -->
   <div id="main-wrapper">
-    <!-- Topbar -->
     <header class="topbar-nav bg-white border-bottom px-3 px-md-4 py-2.5 d-flex align-items-center justify-content-between sticky-top">
       <div class="d-flex align-items-center gap-2">
         <button id="btn-sidebar-toggle" class="btn btn-light border d-none" onclick="toggleSidebar()" title="Sembunyikan/Tampilkan Sidebar">
@@ -353,12 +284,7 @@
 
     <!-- Wadah CBT Pro Terintegrasi -->
     <div id="view-cbt-embed" style="display: none; height: calc(100vh - 64px); width: 100%; padding: 0;">
-      <iframe
-        id="cbtIframe"
-        src=""
-        style="width: 100%; height: 100%; border: none; background: #fff;"
-        allowfullscreen>
-      </iframe>
+      <iframe id="cbtIframe" src="" style="width: 100%; height: 100%; border: none; background: #fff;" allowfullscreen></iframe>
     </div>
 
     <!-- Wadah Data Master Terpadu -->
@@ -372,22 +298,15 @@
           <i class="bi bi-arrow-repeat me-1"></i> Sinkronkan Data ke CBT Pro
         </button>
       </div>
-
       <div id="dm-content" class="card card-modern">
-        <div class="card-body">
-          <!-- Tabel CRUD dimuat otomatis oleh JavaScript -->
-        </div>
+        <div class="card-body"></div>
       </div>
-
       <div id="syncMasterStatus" class="mt-3"></div>
     </div>
 
     <!-- Main Container -->
-    <main class="container-fluid p-3 p-md-4 flex-grow-1" id="app-content">
-      <!-- Views injected by app.js -->
-    </main>
+    <main class="container-fluid p-3 p-md-4 flex-grow-1" id="app-content"></main>
 
-    <!-- Footer Sederhana -->
     <footer class="text-center text-muted small py-3 border-top bg-white no-print">
       <span id="footer-school-info">Sistem Informasi Nilai Matematika</span>
     </footer>
@@ -422,9 +341,7 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
         </div>
         <form id="dmForm" onsubmit="submitDmForm(event)">
-          <div class="modal-body" id="dmModalBody">
-            <!-- Input dinamis -->
-          </div>
+          <div class="modal-body" id="dmModalBody"></div>
           <div class="modal-footer border-0 pt-0">
             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
             <button type="submit" class="btn btn-primary" id="dmBtnSave">
@@ -470,20 +387,17 @@
   <!-- Input File Excel Tersembunyi untuk Impor Siswa -->
   <input type="file" id="dmImportExcelInput" accept=".xlsx,.xls" style="display:none" onchange="handleImportSiswaExcel(event)" />
 
-  <!-- TOAST CONTAINER -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="config.js"></script>
   <script src="app.js?v=20261214-v11"></script>
   <script>
-    // Helper: Ambil atau buat koneksi Supabase dari SUPABASE_CONFIG (config.js)
     function getSupa() {
       if (window._dmSupabase) return window._dmSupabase;
       if (window.supabaseClient) return (window._dmSupabase = window.supabaseClient);
       if (window.sb) return (window._dmSupabase = window.sb);
       if (window._supabase) return (window._dmSupabase = window._supabase);
-
       if (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey && window.supabase && window.supabase.createClient) {
         window._dmSupabase = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
         return window._dmSupabase;
@@ -491,7 +405,6 @@
       return null;
     }
 
-    // Buka / tutup seksi accordion di sidebar
     function toggleNavSection(id, btn) {
       const el = document.getElementById(id);
       if (!el) return;
@@ -503,7 +416,6 @@
       }
     }
 
-    // Tampilkan CBT Pro di dalam iframe tanpa reload halaman
     function openCbtSubmenu(tab) {
       const mainWrapper = document.getElementById('main-wrapper');
       const cbtView = document.getElementById('view-cbt-embed');
@@ -515,13 +427,11 @@
         });
         cbtView.style.display = 'block';
       }
-
       const iframe = document.getElementById('cbtIframe');
       if (iframe && !iframe.dataset.loaded) {
         iframe.src = './cbt/';
         iframe.dataset.loaded = 'true';
       }
-
       document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
       const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
       if (mainBtn) mainBtn.classList.add('active');
@@ -534,7 +444,6 @@
     let dmSelectedClass = '';
     let dmSearchQuery = '';
 
-    // Tampilkan tabel CRUD Data Master langsung dari Supabase
     async function openDataMaster(section = 'guru') {
       currentDmSection = section;
       const mainWrapper = document.getElementById('main-wrapper');
@@ -560,7 +469,7 @@
 
       if (section === 'sync') {
         titleEl.textContent = 'Sinkronisasi Data Master ke CBT Pro';
-        subtitleEl.textContent = 'Kirim pembaruan terbaru Kelas & Siswa dari MathGrade ke skema CBT.';
+        subtitleEl.textContent = 'Kirim pembaruan terbaru Kelas, Siswa, Guru, & Mapel ke skema CBT.';
         contentEl.innerHTML = `
           <div class="d-flex flex-column gap-2">
             <p class="small text-muted mb-1">Klik tombol hijau <strong>Sinkronkan Data ke CBT Pro</strong> di kanan atas untuk menjalankan fungsi <code>sync_master_mathgrade_to_cbt()</code>.</p>
@@ -573,36 +482,52 @@
 
       const client = getSupa();
       if (!client) {
-        contentEl.innerHTML = `
-          <div class="alert alert-warning small mb-0">
-            <i class="bi bi-exclamation-triangle me-1"></i>
-            <strong>Koneksi Supabase belum terdeteksi.</strong> Pastikan <code>config.js</code> memuat <code>SUPABASE_CONFIG</code> yang valid.
-          </div>`;
+        contentEl.innerHTML = `<div class="alert alert-warning small mb-0"><strong>Koneksi Supabase belum terdeteksi.</strong></div>`;
         return;
       }
 
       try {
         if (section === 'guru') {
           titleEl.textContent = 'Data Master: Guru';
-          subtitleEl.textContent = 'Kelola NIP dan nama lengkap guru pengampu.';
-          const { data, error } = await client.schema('cbt').from('users').select('*').order('full_name');
+          subtitleEl.textContent = 'Kelola NIP dan nama lengkap guru pengampu (public.master_teachers).';
+          const { data, error } = await client.from('master_teachers').select('*').order('full_name');
           if (error) throw error;
           currentDmRows = data || [];
           renderCrudTable(contentEl, 'guru', ['No', 'NIP', 'Nama Lengkap'],
-            currentDmRows.map((r, i) => [i + 1, r.nip || r.username || '-', r.full_name || '-']));
+            currentDmRows.map((r, i) => [i + 1, r.nip || '-', r.full_name || '-']));
         }
         else if (section === 'siswa') {
           titleEl.textContent = 'Manajemen Data Siswa';
           subtitleEl.textContent = 'Kelola peserta secara manual, impor Excel (.xlsx), atau naikkan kelas massal.';
-          const { data, error } = await client.from('students').select('*').order('class_name').order('name');
+
+          // Ambil daftar kelas untuk mencocokkan jika siswa memakai class_id
+          const { data: clsData } = await client.from('classes').select('*');
+          const classMap = {};
+          (clsData || []).forEach(c => {
+            if (c.id !== undefined) classMap[c.id] = c.name || c.class_name || c.nama || '';
+          });
+
+          const { data, error } = await client.from('students').select('*');
           if (error) throw error;
-          currentDmRows = data || [];
+
+          currentDmRows = (data || []).map(r => {
+            const rawClass = r.class_name || r.className || r.kelas || r.class || r.rombel || '';
+            const mappedClass = rawClass || classMap[r.class_id] || classMap[r.classId] || '';
+            return {
+              ...r,
+              nis: r.nis || r.NIS || '',
+              nisn: r.nisn || r.NISN || '',
+              name: r.name || r.nama || r.full_name || '',
+              class_name: mappedClass
+            };
+          });
+          currentDmRows.sort((a, b) => (a.class_name + a.name).localeCompare(b.class_name + b.name));
           renderSiswaTable(contentEl);
         }
         else if (section === 'mapel') {
           titleEl.textContent = 'Data Master: Mata Pelajaran';
-          subtitleEl.textContent = 'Kelola daftar mata pelajaran (skema cbt.subjects).';
-          const { data, error } = await client.schema('cbt').from('subjects').select('*').order('name');
+          subtitleEl.textContent = 'Kelola daftar mata pelajaran (public.master_subjects).';
+          const { data, error } = await client.from('master_subjects').select('*').order('name');
           if (error) throw error;
           currentDmRows = data || [];
           renderCrudTable(contentEl, 'mapel', ['No', 'Kode Mapel', 'Nama Mata Pelajaran'],
@@ -610,19 +535,18 @@
         }
         else if (section === 'kelas') {
           titleEl.textContent = 'Data Master: Kelas';
-          subtitleEl.textContent = 'Data induk kelas yang disinkronkan ke CBT Pro.';
+          subtitleEl.textContent = 'Data induk kelas yang disinkronkan ke CBT Pro (public.classes).';
           const { data, error } = await client.from('classes').select('*').order('name');
           if (error) throw error;
           currentDmRows = data || [];
           renderCrudTable(contentEl, 'kelas', ['No', 'Nama Kelas'],
-            currentDmRows.map((r, i) => [i + 1, r.name || '-']));
+            currentDmRows.map((r, i) => [i + 1, r.name || r.class_name || r.nama || '-']));
         }
       } catch (err) {
         contentEl.innerHTML = `<div class="alert alert-danger small mb-0"><i class="bi bi-x-circle me-1"></i> Gagal memuat data: <strong>${err.message}</strong></div>`;
       }
     }
 
-    // Tampilan khusus Manajemen Data Siswa
     function renderSiswaTable(container) {
       const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
       const classOptions = classes.map(c => `<option value="${c}" ${dmSelectedClass === c ? 'selected' : ''}>${c}</option>`).join('');
@@ -715,7 +639,6 @@
       if (countEl) countEl.innerHTML = `Menampilkan <strong>${filtered.length}</strong> dari <strong>${currentDmRows.length}</strong> siswa`;
     }
 
-    // Download template Excel Siswa (.xlsx)
     function downloadTemplateSiswa() {
       const ws = XLSX.utils.json_to_sheet([
         { NIS: '2627.10.001', NISN: '0123456789', 'Nama Lengkap Siswa': 'CONTOH NAMA SISWA', Kelas: 'X K' }
@@ -725,7 +648,6 @@
       XLSX.writeFile(wb, 'Template_Data_Siswa.xlsx');
     }
 
-    // Impor file Excel Siswa (.xlsx) ke Supabase
     async function handleImportSiswaExcel(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -755,7 +677,6 @@
       }
     }
 
-    // Modal Naikkan Kelas
     function openPromoteModal() {
       const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
       if (!classes.length) return alert('Belum ada data kelas siswa.');
@@ -816,7 +737,6 @@
       }
     }
 
-    // Tabel CRUD umum untuk Guru (NIP, Nama Lengkap), Mapel, dan Kelas
     function renderCrudTable(container, section, headers, rows) {
       const thead = headers.map(h => `<th>${h}</th>`).join('') + `<th class="text-end" style="width:120px;">Aksi</th>`;
       const tbody = rows.length
@@ -876,7 +796,7 @@
       if (section === 'guru') {
         body.innerHTML = `
           <div class="mb-2"><label class="form-label small fw-semibold">NIP</label>
-            <input name="nip" class="form-control form-control-sm" value="${row.nip || row.username || ''}" required /></div>
+            <input name="nip" class="form-control form-control-sm" value="${row.nip || ''}" required /></div>
           <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label>
             <input name="full_name" class="form-control form-control-sm" value="${row.full_name || ''}" required /></div>`;
       } else if (section === 'siswa') {
@@ -898,7 +818,7 @@
       } else if (section === 'kelas') {
         body.innerHTML = `
           <div class="mb-2"><label class="form-label small fw-semibold">Nama Kelas</label>
-            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>`;
+            <input name="name" class="form-control form-control-sm" value="${row.name || row.class_name || ''}" required /></div>`;
       }
 
       if (!dmModalInstance) dmModalInstance = new bootstrap.Modal(document.getElementById('dmModal'));
@@ -922,14 +842,14 @@
       try {
         let res;
         if (section === 'guru') {
-          const guruPayload = { username: payload.nip, full_name: payload.full_name, role: isEdit ? (oldRow.role || 'guru') : 'guru' };
-          const tbl = client.schema('cbt').from('users');
-          res = isEdit ? await tbl.update(guruPayload).eq('id', oldRow.id) : await tbl.insert(guruPayload);
+          const tbl = client.from('master_teachers');
+          res = isEdit ? await tbl.update({ nip: payload.nip, full_name: payload.full_name }).eq('id', oldRow.id)
+                       : await tbl.insert({ nip: payload.nip, full_name: payload.full_name });
         } else if (section === 'siswa') {
           const tbl = client.from('students');
           res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
         } else if (section === 'mapel') {
-          const tbl = client.schema('cbt').from('subjects');
+          const tbl = client.from('master_subjects');
           res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
         } else if (section === 'kelas') {
           const tbl = client.from('classes');
@@ -953,9 +873,9 @@
 
       try {
         let res;
-        if (section === 'guru') res = await client.schema('cbt').from('users').delete().eq('id', row.id);
+        if (section === 'guru') res = await client.from('master_teachers').delete().eq('id', row.id);
         else if (section === 'siswa') res = await client.from('students').delete().eq('id', row.id);
-        else if (section === 'mapel') res = await client.schema('cbt').from('subjects').delete().eq('id', row.id);
+        else if (section === 'mapel') res = await client.from('master_subjects').delete().eq('id', row.id);
         else if (section === 'kelas') res = await client.from('classes').delete().eq('id', row.id);
         if (res.error) throw res.error;
         openDataMaster(section);
@@ -985,7 +905,6 @@
       }
     }
 
-    // Otomatis sembunyikan CBT & Data Master saat klik menu bawaan MathGrade
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('.sidebar-link[data-view]');
       if (!btn) return;
