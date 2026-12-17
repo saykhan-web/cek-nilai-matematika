@@ -8,6 +8,40 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
+    /* Dropdown / Accordion Sidebar */
+    .nav-section-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      background: transparent;
+      border: none;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      font-weight: 700;
+      padding: 0.7rem 0.85rem 0.35rem;
+      cursor: pointer;
+    }
+    .nav-section-toggle:hover {
+      color: #ffffff;
+    }
+    .nav-section-items {
+      display: none;
+      flex-direction: column;
+    }
+    .nav-section-items.open {
+      display: flex;
+    }
+    /* Scrollbar tipis & rapi untuk sidebar */
+    .sidebar-nav::-webkit-scrollbar {
+      width: 5px;
+    }
+    .sidebar-nav::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 4px;
+    }
     :root {
       --sidebar-width: 270px;
       --primary-grad: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
@@ -196,27 +230,27 @@
         <i class="bi bi-search"></i>
         <span>Halaman Cek Nilai</span>
       </button>
-      <div class="nav-section-title">Data Master</div>
-      <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
-        <i class="bi bi-person-badge"></i>
-        <span>Data Guru</span>
+      <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-master', this)">
+        <span>Data Master</span>
+        <i class="bi bi-chevron-down"></i>
       </button>
-      <button class="sidebar-link" data-view="dm-siswa" onclick="openDataMaster('siswa')">
-        <i class="bi bi-people"></i>
-        <span>Data Siswa</span>
-      </button>
-      <button class="sidebar-link" data-view="dm-mapel" onclick="openDataMaster('mapel')">
-        <i class="bi bi-book"></i>
-        <span>Data Mapel</span>
-      </button>
-      <button class="sidebar-link" data-view="dm-kelas" onclick="openDataMaster('kelas')">
-        <i class="bi bi-building"></i>
-        <span>Data Kelas</span>
-      </button>
-      <button class="sidebar-link" data-view="dm-sync" onclick="openDataMaster('sync')">
-        <i class="bi bi-arrow-repeat"></i>
-        <span>Sinkron ke CBT Pro</span>
-      </button>
+      <div id="sec-master" class="nav-section-items open">
+        <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
+          <i class="bi bi-person-badge"></i><span>Data Guru</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-siswa" onclick="openDataMaster('siswa')">
+          <i class="bi bi-people"></i><span>Data Siswa</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-mapel" onclick="openDataMaster('mapel')">
+          <i class="bi bi-book"></i><span>Data Mapel</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-kelas" onclick="openDataMaster('kelas')">
+          <i class="bi bi-building"></i><span>Data Kelas</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-sync" onclick="openDataMaster('sync')">
+          <i class="bi bi-arrow-repeat"></i><span>Sinkron ke CBT Pro</span>
+        </button>
+      </div>
       <div class="nav-section-title">Ujian Online (CBT)</div>
       <button class="sidebar-link" data-view="cbt-embed" onclick="openCbtSubmenu('dashboard')">
         <i class="bi bi-laptop"></i>
