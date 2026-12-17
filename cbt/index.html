@@ -951,33 +951,7 @@
         <button class="nav-btn" data-tab="tabResults" onclick="switchTeacherTab('tabResults')">
           <i class="fa-solid fa-award"></i> Laporan Hasil Ujian
         </button>
-        <!-- Panel Kirim Nilai ke MathGrade -->
-<div class="d-flex flex-wrap gap-2 align-items-end mb-3 p-3 bg-light rounded border">
-  <div>
-    <label class="form-label mb-1 small fw-bold">Komponen MathGrade:</label>
-    <select id="mgTargetComponent" class="form-select form-select-sm" style="width: 170px;">
-      <option value="Ulangan">Ulangan / UH</option>
-      <option value="Tugas">Tugas</option>
-      <option value="ASAS">ASAS / PTS / PAS</option>
-      <option value="Sikap">Sikap</option>
-    </select>
-  </div>
-
-  <div>
-    <label class="form-label mb-1 small fw-bold">Nama Sub-Penilaian:</label>
-    <input type="text" id="mgTargetItemName" class="form-control form-control-sm" style="width: 180px;" placeholder="Misal: UH 1 atau PTS" />
-  </div>
-
-  <div>
-    <button type="button" id="btnPushMathGrade" class="btn btn-primary btn-sm fw-semibold" onclick="kirimNilaiKeMathGrade()">
-      <i class="bi bi-send-check me-1"></i> Gunakan / Kirim Nilai ke MathGrade
-    </button>
-  </div>
-
-  <div class="ms-auto">
-    <span id="mgSyncBadge" class="badge bg-secondary">Siap dikirim</span>
-  </div>
-</div>
+        
         <button class="nav-btn" data-tab="tabItemAnalysis" onclick="switchTeacherTab('tabItemAnalysis')">
           <i class="fa-solid fa-magnifying-glass-chart"></i> Analisis Butir Soal
         </button>
@@ -1654,6 +1628,33 @@
               <h1>Laporan Hasil Ujian Siswa</h1>
               <p>Rekapitulasi nilai peserta, statistik ketuntasan kelas, rincian jawaban per siswa, serta ekspor Excel dan Cetak PDF.</p>
             </div>
+            <!-- Panel Kirim Nilai ke MathGrade -->
+<div class="d-flex flex-wrap gap-2 align-items-end mb-3 p-3 bg-light rounded border">
+  <div>
+    <label class="form-label mb-1 small fw-bold">Komponen MathGrade:</label>
+    <select id="mgTargetComponent" class="form-select form-select-sm" style="width: 170px;">
+      <option value="Ulangan">Ulangan / UH</option>
+      <option value="Tugas">Tugas</option>
+      <option value="ASAS">ASAS / PTS / PAS</option>
+      <option value="Sikap">Sikap</option>
+    </select>
+  </div>
+
+  <div>
+    <label class="form-label mb-1 small fw-bold">Nama Sub-Penilaian:</label>
+    <input type="text" id="mgTargetItemName" class="form-control form-control-sm" style="width: 180px;" placeholder="Misal: UH 1 atau PTS" />
+  </div>
+
+  <div>
+    <button type="button" id="btnPushMathGrade" class="btn btn-primary btn-sm fw-semibold" onclick="kirimNilaiKeMathGrade()">
+      <i class="bi bi-send-check me-1"></i> Gunakan / Kirim Nilai ke MathGrade
+    </button>
+  </div>
+
+  <div class="ms-auto">
+    <span id="mgSyncBadge" class="badge bg-secondary">Siap dikirim</span>
+  </div>
+</div>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
               <button class="btn btn-primary" onclick="openAllEssayAnswersModal()">
                 <i class="fa-solid fa-file-pen"></i> Lihat Jawaban Essay Siswa
