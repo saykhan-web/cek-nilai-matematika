@@ -7,6 +7,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --sidebar-width: 270px;
@@ -374,7 +375,7 @@
 
       <div id="dm-content" class="card card-modern">
         <div class="card-body">
-          <!-- Tabel data master dimuat otomatis oleh JavaScript -->
+          <!-- Tabel CRUD dimuat otomatis oleh JavaScript -->
         </div>
       </div>
 
@@ -412,6 +413,29 @@
     </div>
   </div>
 
+  <!-- MODAL CRUD DATA MASTER -->
+  <div class="modal fade" id="dmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-primary text-white">
+          <h6 class="modal-title" id="dmModalTitle">Form Data Master</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="dmForm" onsubmit="submitDmForm(event)">
+          <div class="modal-body" id="dmModalBody">
+            <!-- Input dinamis -->
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary" id="dmBtnSave">
+              <i class="bi bi-save me-1"></i> Simpan Data
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST CONTAINER -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 
@@ -419,6 +443,20 @@
   <script src="config.js"></script>
   <script src="app.js?v=20261214-v11"></script>
   <script>
+    // Helper: Ambil atau buat koneksi Supabase dari SUPABASE_CONFIG (config.js)
+    function getSupa() {
+      if (window._dmSupabase) return window._dmSupabase;
+      if (window.supabaseClient) return (window._dmSupabase = window.supabaseClient);
+      if (window.sb) return (window._dmSupabase = window.sb);
+      if (window._supabase) return (window._dmSupabase = window._supabase);
+
+      if (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey && window.supabase && window.supabase.createClient) {
+        window._dmSupabase = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+        return window._dmSupabase;
+      }
+      return null;
+    }
+
     // Buka / tutup seksi accordion di sidebar
     function toggleNavSection(id, btn) {
       const el = document.getElementById(id);
@@ -455,8 +493,13 @@
       if (mainBtn) mainBtn.classList.add('active');
     }
 
-    // Tampilkan tabel Data Master langsung dari Supabase
+    let currentDmSection = 'guru';
+    let currentDmRows = [];
+    let dmModalInstance = null;
+
+    // Tampilkan tabel CRUD Data Master langsung dari Supabase
     async function openDataMaster(section = 'guru') {
+      currentDmSection = section;
       const mainWrapper = document.getElementById('main-wrapper');
       const dmView = document.getElementById('view-data-master');
       if (mainWrapper && dmView) {
@@ -481,68 +524,102 @@
       if (section === 'sync') {
         titleEl.textContent = 'Sinkronisasi Data Master ke CBT Pro';
         subtitleEl.textContent = 'Kirim pembaruan terbaru Kelas & Siswa dari MathGrade ke skema CBT.';
-        contentEl.innerHTML = `<p class="small text-muted mb-0">Klik tombol hijau <strong>Sinkronkan Data ke CBT Pro</strong> di kanan atas untuk menjalankan <code>sync_master_mathgrade_to_cbt()</code>.</p>`;
+        contentEl.innerHTML = `
+          <div class="d-flex flex-column gap-2">
+            <p class="small text-muted mb-1">Klik tombol hijau <strong>Sinkronkan Data ke CBT Pro</strong> di kanan atas untuk menjalankan fungsi <code>sync_master_mathgrade_to_cbt()</code>.</p>
+            <p class="small text-muted mb-0">Aturan akun siswa: <strong>Username = NIS</strong>, <strong>Password = NISN</strong> (fallback ke NIS jika NISN kosong).</p>
+          </div>`;
         return;
       }
 
-      contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data dari database...</div>`;
+      contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data dari Supabase...</div>`;
 
-      const client = window.supabaseClient || window.sb || window._supabase;
-
-      try {
-        if (!client) throw new Error('Koneksi Supabase belum terdeteksi. Pastikan sudah login sebagai Guru.');
-
-        if (section === 'guru') {
-          titleEl.textContent = 'Data Guru';
-          subtitleEl.textContent = 'Daftar guru pengampu yang terdaftar di sistem.';
-          const { data, error } = await client.schema('cbt').from('users').select('username, full_name, role').order('full_name');
-          if (error) throw error;
-          renderMasterTable(contentEl, ['No', 'Username / NIP', 'Nama Lengkap', 'Peran'],
-            (data || []).map((r, i) => [i + 1, r.username || '-', r.full_name || '-', r.role || '-']));
-        }
-        else if (section === 'siswa') {
-          titleEl.textContent = 'Data Siswa';
-          subtitleEl.textContent = 'Username CBT: NIS | Password CBT: NISN (fallback ke NIS).';
-          const { data, error } = await client.from('students').select('nis, nisn, name, class_name').order('class_name').order('name');
-          if (error) throw error;
-          renderMasterTable(contentEl, ['No', 'NIS', 'NISN', 'Nama Siswa', 'Kelas'],
-            (data || []).map((r, i) => [i + 1, r.nis || '-', r.nisn || '-', r.name || '-', r.class_name || '-']));
-        }
-        else if (section === 'mapel') {
-          titleEl.textContent = 'Data Mata Pelajaran (Mapel)';
-          subtitleEl.textContent = 'Daftar mata pelajaran pada MathGrade & CBT Pro.';
-          const { data, error } = await client.schema('cbt').from('subjects').select('code, name').order('name');
-          if (error) throw error;
-          renderMasterTable(contentEl, ['No', 'Kode Mapel', 'Nama Mata Pelajaran'],
-            (data || []).map((r, i) => [i + 1, r.code || '-', r.name || '-']));
-        }
-        else if (section === 'kelas') {
-          titleEl.textContent = 'Data Kelas';
-          subtitleEl.textContent = 'Daftar kelas utama yang disinkronkan ke CBT Pro.';
-          const { data, error } = await client.from('classes').select('name').order('name');
-          if (error) throw error;
-          renderMasterTable(contentEl, ['No', 'Nama Kelas'],
-            (data || []).map((r, i) => [i + 1, r.name || '-']));
-        }
-      } catch (err) {
+      const client = getSupa();
+      if (!client) {
         contentEl.innerHTML = `
           <div class="alert alert-warning small mb-0">
             <i class="bi bi-exclamation-triangle me-1"></i>
-            Belum dapat memuat tabel otomatis: <strong>${err.message}</strong>.
+            <strong>Koneksi Supabase belum terdeteksi.</strong> Pastikan <code>config.js</code> memuat <code>SUPABASE_CONFIG</code> yang valid.
           </div>`;
+        return;
+      }
+
+      try {
+        if (section === 'guru') {
+          titleEl.textContent = 'Data Master: Guru';
+          subtitleEl.textContent = 'Kelola akun & profil guru pengampu (skema cbt.users).';
+          const { data, error } = await client.schema('cbt').from('users').select('*').order('full_name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'guru', ['No', 'Username / NIP', 'Nama Lengkap', 'Peran'],
+            currentDmRows.map((r, i) => [i + 1, r.username || '-', r.full_name || '-', r.role || '-']));
+        }
+        else if (section === 'siswa') {
+          titleEl.textContent = 'Data Master: Siswa';
+          subtitleEl.textContent = 'Data induk siswa (Username CBT: NIS | Password: NISN / NIS).';
+          const { data, error } = await client.from('students').select('*').order('class_name').order('name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'siswa', ['No', 'NIS', 'NISN', 'Nama Siswa', 'Kelas'],
+            currentDmRows.map((r, i) => [i + 1, r.nis || '-', r.nisn || '-', r.name || '-', r.class_name || '-']));
+        }
+        else if (section === 'mapel') {
+          titleEl.textContent = 'Data Master: Mata Pelajaran';
+          subtitleEl.textContent = 'Kelola daftar mata pelajaran (skema cbt.subjects).';
+          const { data, error } = await client.schema('cbt').from('subjects').select('*').order('name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'mapel', ['No', 'Kode Mapel', 'Nama Mata Pelajaran'],
+            currentDmRows.map((r, i) => [i + 1, r.code || '-', r.name || '-']));
+        }
+        else if (section === 'kelas') {
+          titleEl.textContent = 'Data Master: Kelas';
+          subtitleEl.textContent = 'Data induk kelas yang disinkronkan ke CBT Pro.';
+          const { data, error } = await client.from('classes').select('*').order('name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'kelas', ['No', 'Nama Kelas'],
+            currentDmRows.map((r, i) => [i + 1, r.name || '-']));
+        }
+      } catch (err) {
+        contentEl.innerHTML = `<div class="alert alert-danger small mb-0"><i class="bi bi-x-circle me-1"></i> Gagal memuat data: <strong>${err.message}</strong></div>`;
       }
     }
 
-    function renderMasterTable(container, headers, rows) {
-      if (!rows.length) {
-        container.innerHTML = `<div class="text-center text-muted small py-3">Belum ada data tersimpan.</div>`;
-        return;
-      }
-      const thead = headers.map(h => `<th>${h}</th>`).join('');
-      const tbody = rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+    function renderCrudTable(container, section, headers, rows) {
+      const thead = headers.map(h => `<th>${h}</th>`).join('') + `<th class="text-end" style="width:120px;">Aksi</th>`;
+      const tbody = rows.length
+        ? rows.map((r, idx) => `
+            <tr>
+              ${r.map(c => `<td>${c}</td>`).join('')}
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="Edit" onclick="openDmModal('${section}', ${idx})">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus" onclick="deleteDmRow('${section}', ${idx})">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </td>
+            </tr>`).join('')
+        : `<tr><td colspan="${headers.length + 1}" class="text-center text-muted py-4">Belum ada data tersimpan. Klik <strong>+ Tambah Data</strong> untuk mulai menambahkan.</td></tr>`;
+
       container.innerHTML = `
-        <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
-          <table class="table table-hover table-sm align-middle mb-0">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div class="input-group input-group-sm" style="max-width: 280px;">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" placeholder="Cari data..." oninput="filterDmTable(this.value)" />
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" onclick="openDataMaster('${section}')">
+              <i class="bi bi-arrow-clockwise me-1"></i> Muat Ulang
+            </button>
+            <button class="btn btn-primary btn-sm" onclick="openDmModal('${section}', -1)">
+              <i class="bi bi-plus-lg me-1"></i> Tambah Data
+            </button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 58vh; overflow-y: auto;">
+          <table class="table table-hover table-sm align-middle mb-0" id="dmTable">
             <thead class="table-light sticky-top"><tr>${thead}</tr></thead>
             <tbody>${tbody}</tbody>
           </table>
@@ -550,7 +627,116 @@
         <div class="text-muted small mt-2">Total: <strong>${rows.length}</strong> data</div>`;
     }
 
-    // Jalankan RPC sinkronisasi MathGrade -> CBT Pro
+    function filterDmTable(q) {
+      const term = (q || '').toLowerCase();
+      document.querySelectorAll('#dmTable tbody tr').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+      });
+    }
+
+    function openDmModal(section, idx) {
+      const isEdit = idx >= 0;
+      const row = isEdit ? currentDmRows[idx] : {};
+      document.getElementById('dmModalTitle').textContent = (isEdit ? 'Edit ' : 'Tambah ') + section.toUpperCase();
+      const body = document.getElementById('dmModalBody');
+      body.dataset.section = section;
+      body.dataset.idx = idx;
+
+      if (section === 'guru') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">Username / NIP</label>
+            <input name="username" class="form-control form-control-sm" value="${row.username || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label>
+            <input name="full_name" class="form-control form-control-sm" value="${row.full_name || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Peran</label>
+            <select name="role" class="form-select form-select-sm">
+              <option value="guru" ${row.role === 'guru' ? 'selected' : ''}>Guru</option>
+              <option value="admin" ${row.role === 'admin' ? 'selected' : ''}>Admin</option>
+            </select></div>`;
+      } else if (section === 'siswa') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">NIS</label>
+            <input name="nis" class="form-control form-control-sm" value="${row.nis || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">NISN (Password CBT)</label>
+            <input name="nisn" class="form-control form-control-sm" value="${row.nisn || ''}" /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap Siswa</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kelas</label>
+            <input name="class_name" class="form-control form-control-sm" value="${row.class_name || ''}" required /></div>`;
+      } else if (section === 'mapel') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">Kode Mapel</label>
+            <input name="code" class="form-control form-control-sm" value="${row.code || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Mata Pelajaran</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>`;
+      } else if (section === 'kelas') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Kelas</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>`;
+      }
+
+      if (!dmModalInstance) dmModalInstance = new bootstrap.Modal(document.getElementById('dmModal'));
+      dmModalInstance.show();
+    }
+
+    async function submitDmForm(e) {
+      e.preventDefault();
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      const body = document.getElementById('dmModalBody');
+      const section = body.dataset.section;
+      const idx = parseInt(body.dataset.idx, 10);
+      const isEdit = idx >= 0;
+      const oldRow = isEdit ? currentDmRows[idx] : null;
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+
+      const btn = document.getElementById('dmBtnSave');
+      btn.disabled = true;
+      try {
+        let res;
+        if (section === 'guru') {
+          const tbl = client.schema('cbt').from('users');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        } else if (section === 'siswa') {
+          const tbl = client.from('students');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        } else if (section === 'mapel') {
+          const tbl = client.schema('cbt').from('subjects');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        } else if (section === 'kelas') {
+          const tbl = client.from('classes');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        }
+        if (res.error) throw res.error;
+        dmModalInstance.hide();
+        openDataMaster(section);
+      } catch (err) {
+        alert('Gagal menyimpan: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteDmRow(section, idx) {
+      const row = currentDmRows[idx];
+      if (!row || !confirm('Yakin ingin menghapus data ini?')) return;
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      try {
+        let res;
+        if (section === 'guru') res = await client.schema('cbt').from('users').delete().eq('id', row.id);
+        else if (section === 'siswa') res = await client.from('students').delete().eq('id', row.id);
+        else if (section === 'mapel') res = await client.schema('cbt').from('subjects').delete().eq('id', row.id);
+        else if (section === 'kelas') res = await client.from('classes').delete().eq('id', row.id);
+        if (res.error) throw res.error;
+        openDataMaster(section);
+      } catch (err) {
+        alert('Gagal menghapus: ' + err.message);
+      }
+    }
+
     async function sinkronDataMasterKeCbt() {
       const btn = document.getElementById('btnSyncMaster');
       const status = document.getElementById('syncMasterStatus');
@@ -559,12 +745,10 @@
       status.innerHTML = '';
 
       try {
-        const client = window.supabaseClient || window.sb || window._supabase;
-        if (!client) throw new Error('Koneksi Supabase belum terdeteksi. Pastikan sudah login sebagai Guru.');
-
+        const client = getSupa();
+        if (!client) throw new Error('Koneksi Supabase belum terdeteksi.');
         const { data, error } = await client.rpc('sync_master_mathgrade_to_cbt');
         if (error) throw error;
-
         status.innerHTML = `<div class="alert alert-success py-2 small mb-0"><i class="bi bi-check-circle me-1"></i> ${data?.message || 'Sinkronisasi Data Master berhasil!'}</div>`;
       } catch (err) {
         status.innerHTML = `<div class="alert alert-danger py-2 small mb-0"><i class="bi bi-exclamation-triangle me-1"></i> Gagal sinkronisasi: ${err.message}</div>`;
