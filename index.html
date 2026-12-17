@@ -360,13 +360,7 @@
   document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
   const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
   if (mainBtn) mainBtn.classList.add('active');
-
-  // 4. Otomatis sembunyikan sidebar MathGrade agar TIDAK double sidebar
-  const sidebar = document.querySelector('.sidebar, #sidebar');
-  if (sidebar && !sidebar.classList.contains('collapsed') && typeof toggleSidebar === 'function') {
-    toggleSidebar();
-  }
-}
+ }
 
     // Muat CBT Pro 1 kali agar sesi login tetap terjaga
     const iframe = document.getElementById('cbtIframe');
