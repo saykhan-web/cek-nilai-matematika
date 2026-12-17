@@ -316,6 +316,26 @@
     allowfullscreen>
   </iframe>
 </div>
+    <!-- Wadah Data Master Terpadu -->
+    <div id="view-data-master" style="display: none; padding: 1.5rem;">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+          <h4 class="mb-0 fw-bold text-dark" id="dm-title">Data Master</h4>
+          <small class="text-muted" id="dm-subtitle">Satu sumber data terpadu untuk MathGrade dan CBT Pro</small>
+        </div>
+        <button type="button" id="btnSyncMaster" class="btn btn-success btn-sm fw-semibold" onclick="sinkronDataMasterKeCbt()">
+          <i class="bi bi-arrow-repeat me-1"></i> Sinkronkan Data ke CBT Pro
+        </button>
+      </div>
+
+      <div id="dm-content" class="card card-modern">
+        <div class="card-body">
+          <!-- Isi panel akan berubah otomatis sesuai menu yang diklik -->
+        </div>
+      </div>
+
+      <div id="syncMasterStatus" class="mt-3"></div>
+    </div>
     <!-- Main Container -->
     <main class="container-fluid p-3 p-md-4 flex-grow-1" id="app-content">
       <!-- Views injected by app.js -->
@@ -397,6 +417,74 @@
         }
       }
     });
+    function openDataMaster(section = 'guru') {
+      // 1. Sembunyikan halaman lain & tampilkan wadah Data Master
+      const mainWrapper = document.getElementById('main-wrapper');
+      const dmView = document.getElementById('view-data-master');
+      if (mainWrapper && dmView) {
+        Array.from(mainWrapper.children).forEach(el => {
+          if (el.tagName !== 'HEADER' && el.id !== 'view-data-master' && el.tagName !== 'SCRIPT') {
+            el.style.display = 'none';
+          }
+        });
+        dmView.style.display = 'block';
+      }
+
+      // 2. Tandai menu aktif di sidebar
+      document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.querySelector(`.sidebar-link[data-view="dm-${section}"]`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      // 3. Ubah judul & isi panel sesuai menu yang dipilih
+      const titleEl = document.getElementById('dm-title');
+      const subtitleEl = document.getElementById('dm-subtitle');
+      const contentEl = document.querySelector('#dm-content .card-body');
+      const statusEl = document.getElementById('syncMasterStatus');
+      if (statusEl) statusEl.innerHTML = '';
+
+      if (section === 'guru') {
+        titleEl.textContent = 'Data Guru';
+        subtitleEl.textContent = 'Kelola akun dan profil guru pengampu mata pelajaran.';
+        contentEl.innerHTML = `
+          <p class="small text-muted mb-3">Pengaturan profil guru saat ini dikelola melalui menu <strong>Pengaturan Guru</strong> dan akan disinkronkan ke CBT Pro.</p>
+          <button class="btn btn-primary btn-sm" onclick="navigateTo('settings')">
+            <i class="bi bi-gear me-1"></i> Buka Pengaturan Guru
+          </button>`;
+      } else if (section === 'siswa') {
+        titleEl.textContent = 'Data Siswa';
+        subtitleEl.textContent = 'Username login CBT menggunakan NIS, password menggunakan NISN (fallback ke NIS).';
+        contentEl.innerHTML = `
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-sm" onclick="navigateTo('student-recap')">
+              <i class="bi bi-people-fill me-1"></i> Lihat Daftar Siswa & Rekap
+            </button>
+            <button class="btn btn-outline-primary btn-sm" onclick="navigateTo('import-data')">
+              <i class="bi bi-file-earmark-arrow-up me-1"></i> Import Siswa (Excel)
+            </button>
+          </div>`;
+      } else if (section === 'mapel') {
+        titleEl.textContent = 'Data Mata Pelajaran (Mapel)';
+        subtitleEl.textContent = 'Daftar mata pelajaran yang digunakan pada MathGrade & CBT Pro.';
+        contentEl.innerHTML = `
+          <p class="small text-muted mb-2">Saat ini sistem utama terfokus pada mata pelajaran <strong>Matematika</strong>.</p>
+          <div class="alert alert-light border small mb-0">
+            <i class="bi bi-info-circle text-primary me-1"></i> Jika Anda ingin menambahkan manajemen multi-mapel langsung di tabel ini, beri tahu saya struktur kolom mapel yang diinginkan agar kita sambungkan ke Supabase.
+          </div>`;
+      } else if (section === 'kelas') {
+        titleEl.textContent = 'Data Kelas';
+        subtitleEl.textContent = 'Kelola daftar kelas utama sebagai sumber tunggal bagi CBT Pro.';
+        contentEl.innerHTML = `
+          <p class="small text-muted mb-3">Perubahan nama atau penambahan kelas di MathGrade akan ikut ke CBT setelah menekan tombol <strong>Sinkronkan Data ke CBT Pro</strong>.</p>
+          <button class="btn btn-primary btn-sm" onclick="navigateTo('manage-classes')">
+            <i class="bi bi-sliders me-1"></i> Kelola Kelas & Bobot
+          </button>`;
+      } else if (section === 'sync') {
+        titleEl.textContent = 'Sinkronisasi Data Master ke CBT Pro';
+        subtitleEl.textContent = 'Kirim pembaruan terbaru Kelas & Siswa dari MathGrade ke skema CBT.';
+        contentEl.innerHTML = `
+          <p class="small text-muted mb-0">Klik tombol hijau <strong>Sinkronkan Data ke CBT Pro</strong> di kanan atas untuk menjalankan <code>sync_master_mathgrade_to_cbt()</code>.</p>`;
+      }
+    }
 </script>
 </body>
 </html>
