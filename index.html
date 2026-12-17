@@ -337,61 +337,48 @@
   <script src="app.js?v=20261214-v11"></script>
   <script>
   function openCbtSubmenu(tab) {
-  // 1. Sembunyikan area konten MathGrade & tampilkan iframe CBT
-  const mainWrapper = document.getElementById('main-wrapper');
-  const cbtView = document.getElementById('view-cbt-embed');
-  if (mainWrapper && cbtView) {
-    Array.from(mainWrapper.children).forEach(el => {
-      if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
-        el.style.display = 'none';
-      }
-    });
-    cbtView.style.display = 'block';
-  }
-
-  // 2. Muat CBT Pro 1 kali agar sesi login tetap terjaga
-  const iframe = document.getElementById('cbtIframe');
-  if (iframe && !iframe.dataset.loaded) {
-    iframe.src = './cbt/';
-    iframe.dataset.loaded = 'true';
-  }
-
-  // 3. Tandai menu aktif
-  document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
-  const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
-  if (mainBtn) mainBtn.classList.add('active');
- }
-
-    // Muat CBT Pro 1 kali agar sesi login tetap terjaga
-    const iframe = document.getElementById('cbtIframe');
-    if (iframe && !iframe.dataset.loaded) {
-      iframe.src = './cbt/';
-      iframe.dataset.loaded = 'true';
-    }
-
-    // Tandai menu aktif di sidebar
-    document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
-    const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
-    if (mainBtn) mainBtn.classList.add('active');
-  }
-
-  // Otomatis sembunyikan CBT saat klik menu MathGrade lain
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('.sidebar-link[data-view]');
-    if (btn && btn.dataset.view !== 'cbt-embed') {
-      const cbtView = document.getElementById('view-cbt-embed');
-      if (cbtView) cbtView.style.display = 'none';
-
+      // 1. Sembunyikan area konten MathGrade & tampilkan iframe CBT
       const mainWrapper = document.getElementById('main-wrapper');
-      if (mainWrapper) {
+      const cbtView = document.getElementById('view-cbt-embed');
+      if (mainWrapper && cbtView) {
         Array.from(mainWrapper.children).forEach(el => {
           if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
-            el.style.display = '';
+            el.style.display = 'none';
           }
         });
+        cbtView.style.display = 'block';
       }
+
+      // 2. Muat CBT Pro 1 kali agar sesi login tetap terjaga
+      const iframe = document.getElementById('cbtIframe');
+      if (iframe && !iframe.dataset.loaded) {
+        iframe.src = './cbt/';
+        iframe.dataset.loaded = 'true';
+      }
+
+      // 3. Tandai menu aktif di sidebar
+      document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+      const mainBtn = document.querySelector('.sidebar-link[data-view="cbt-embed"]');
+      if (mainBtn) mainBtn.classList.add('active');
     }
-  });
+
+    // Otomatis sembunyikan CBT saat klik menu MathGrade lain
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sidebar-link[data-view]');
+      if (btn && btn.dataset.view !== 'cbt-embed') {
+        const cbtView = document.getElementById('view-cbt-embed');
+        if (cbtView) cbtView.style.display = 'none';
+
+        const mainWrapper = document.getElementById('main-wrapper');
+        if (mainWrapper) {
+          Array.from(mainWrapper.children).forEach(el => {
+            if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
+              el.style.display = '';
+            }
+          });
+        }
+      }
+    });
 </script>
 </body>
 </html>
