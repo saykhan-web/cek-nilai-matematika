@@ -177,6 +177,9 @@
         <span>Data Master</span><i class="bi bi-chevron-down"></i>
       </button>
       <div id="sec-master" class="nav-section-items open">
+        <button class="sidebar-link" data-view="dm-identitas" onclick="openDataMaster('identitas')">
+          <i class="bi bi-building-gear"></i><span>Identitas Sekolah</span>
+        </button>
         <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
           <i class="bi bi-person-badge"></i><span>Data Guru</span>
         </button>
@@ -464,6 +467,80 @@
       const contentEl = document.querySelector('#dm-content .card-body');
       const statusEl = document.getElementById('syncMasterStatus');
       if (statusEl) statusEl.innerHTML = '';
+
+      if (section === 'identitas') {
+        titleEl.textContent = 'Pengaturan Identitas Sekolah';
+        subtitleEl.textContent = 'Satu sumber identitas sekolah untuk MathGrade, CBT Pro, dan seluruh dokumen cetak.';
+        const saved = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
+        contentEl.innerHTML = `
+          <form id="formSchoolIdentity" onsubmit="saveSchoolIdentity(event)" class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Nama Sekolah *</label>
+              <input name="school_name" class="form-control form-control-sm" value="${saved.school_name || ''}" placeholder="Contoh: SMA Negeri 1 Losari" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Tahun Pelajaran *</label>
+              <input name="academic_year" class="form-control form-control-sm" value="${saved.academic_year || '2026/2027'}" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Semester *</label>
+              <select name="semester" class="form-select form-select-sm" required>
+                <option value="Ganjil" ${saved.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option>
+                <option value="Genap" ${saved.semester === 'Genap' ? 'selected' : ''}>Genap</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Zona Waktu</label>
+              <select name="timezone" class="form-select form-select-sm">
+                <option value="Asia/Jakarta" ${saved.timezone === 'Asia/Jakarta' ? 'selected' : ''}>WIB (UTC+7)</option>
+                <option value="Asia/Makassar" ${saved.timezone === 'Asia/Makassar' ? 'selected' : ''}>WITA (UTC+8)</option>
+                <option value="Asia/Jayapura" ${saved.timezone === 'Asia/Jayapura' ? 'selected' : ''}>WIT (UTC+9)</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Nama Kepala Sekolah *</label>
+              <input name="principal_name" class="form-control form-control-sm" value="${saved.principal_name || ''}" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">NIP Kepala Sekolah</label>
+              <input name="principal_nip" class="form-control form-control-sm" value="${saved.principal_nip || ''}" />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">URL Logo Sekolah</label>
+              <input name="logo_url" class="form-control form-control-sm" value="${saved.logo_url || ''}" placeholder="https://..." />
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold">Alamat Lengkap Sekolah</label>
+              <input name="address" class="form-control form-control-sm" value="${saved.address || ''}" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Kota / Kabupaten (Untuk Tanda Tangan)</label>
+              <input name="city" class="form-control form-control-sm" value="${saved.city || ''}" placeholder="Contoh: Brebes" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Kode Pemulihan Admin</label>
+              <input name="recovery_code" class="form-control form-control-sm" value="${saved.recovery_code || ''}" placeholder="Opsional" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Mode Kop Surat Dokumen</label>
+              <select name="letterhead_mode" class="form-select form-select-sm">
+                <option value="standard" ${saved.letterhead_mode !== 'custom' ? 'selected' : ''}>Standar (Logo + Teks Identitas)</option>
+                <option value="custom" ${saved.letterhead_mode === 'custom' ? 'selected' : ''}>Custom (Gambar Kop Surat)</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">URL Gambar Kop Surat Custom (Opsional)</label>
+              <input name="letterhead_url" class="form-control form-control-sm" value="${saved.letterhead_url || ''}" placeholder="https://..." />
+            </div>
+            <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2">
+              <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="btnSaveSchoolId">
+                <i class="bi bi-save me-1"></i> Simpan Identitas Sekolah
+              </button>
+              <span id="schoolIdStatus" class="small text-muted"></span>
+            </div>
+          </form>`;
+        return;
+      }
 
       if (section === 'sync') {
         titleEl.textContent = 'Sinkronisasi Data Master ke CBT Pro';
@@ -880,6 +957,70 @@
         alert('Gagal menghapus: ' + err.message);
       }
     }
+
+    function applySchoolIdentityToUI(data) {
+      if (!data) return;
+      const topSchool = document.getElementById('topbar-school');
+      const topSubtitle = document.getElementById('topbar-subtitle');
+      const footerInfo = document.getElementById('footer-school-info');
+      if (topSchool && data.school_name) topSchool.textContent = data.school_name;
+      if (topSubtitle && (data.semester || data.academic_year)) {
+        topSubtitle.textContent = `Semester ${data.semester || 'Ganjil'} • Tahun Ajaran ${data.academic_year || '2026/2027'}`;
+      }
+      if (footerInfo && data.school_name) {
+        footerInfo.textContent = `${data.school_name} — Sistem Informasi Nilai & CBT`;
+      }
+      const iframe = document.getElementById('cbtIframe');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'CBT_SYNC_IDENTITY', payload: data }, '*');
+      }
+    }
+
+    async function saveSchoolIdentity(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveSchoolId');
+      const status = document.getElementById('schoolIdStatus');
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      payload.updated_at = new Date().toISOString();
+
+      btn.disabled = true;
+      status.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Menyimpan...';
+
+      // 1. Simpan lokal & langsung terapkan ke header/footer/iframe
+      localStorage.setItem('SCHOOL_IDENTITY', JSON.stringify(payload));
+      applySchoolIdentityToUI(payload);
+
+      // 2. Simpan ke Supabase (public.school_identity) jika tersedia
+      try {
+        const client = getSupa();
+        if (client) {
+          const { error } = await client.from('school_identity').upsert({ id: 1, ...payload });
+          if (error) throw error;
+          status.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Tersimpan & tersinkron ke semua komponen!</span>';
+        } else {
+          status.innerHTML = '<span class="text-warning fw-semibold"><i class="bi bi-info-circle me-1"></i>Tersimpan lokal (Supabase belum aktif).</span>';
+        }
+      } catch (err) {
+        status.innerHTML = `<span class="text-warning fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>Tersimpan lokal. Info DB: ${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const local = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || 'null');
+        if (local) applySchoolIdentityToUI(local);
+        const client = getSupa();
+        if (client) {
+          const { data } = await client.from('school_identity').select('*').eq('id', 1).maybeSingle();
+          if (data) {
+            localStorage.setItem('SCHOOL_IDENTITY', JSON.stringify(data));
+            applySchoolIdentityToUI(data);
+          }
+        }
+      } catch (_) {}
+    });
 
     async function sinkronDataMasterKeCbt() {
       const btn = document.getElementById('btnSyncMaster');
