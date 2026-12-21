@@ -7557,5 +7557,45 @@
     }
 
   </script>
+  <script>
+  window.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== 'CBT_SYNC_IDENTITY') return;
+    const d = event.data.payload || {};
+
+    // 1. Perbarui teks nama sekolah di sidebar, topbar, dan halaman login CBT
+    const schoolName = d.school_name || '';
+    const subText = `TP ${d.academic_year || '2026/2027'} - ${d.semester || 'Ganjil'}`;
+
+    const setElText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val) el.textContent = val;
+    };
+    const setElVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== undefined && val !== null) el.value = val;
+    };
+
+    if (schoolName) {
+      setElText('loginSchoolName', schoolName);
+      setElText('sidebarSchoolName', schoolName);
+      setElText('topbarSchoolTitle', `${schoolName} (${subText})`);
+      setElText('studentTopSchool', schoolName);
+    }
+
+    // 2. Perbarui form Pengaturan Identitas Sekolah di CBT Pro (jika elemennya ada)
+    setElVal('setSchoolName', d.school_name);
+    setElVal('setAcademicYear', d.academic_year);
+    setElVal('setSemester', d.semester);
+    setElVal('setTimezone', d.timezone);
+    setElVal('setPrincipalName', d.principal_name);
+    setElVal('setPrincipalNip', d.principal_nip);
+    setElVal('setLogoUrl', d.logo_url);
+    setElVal('setAddress', d.address);
+    setElVal('setCity', d.city);
+    setElVal('setAdminRecoveryCode', d.recovery_code);
+    setElVal('setLetterheadMode', d.letterhead_mode);
+    setElVal('setLetterheadUrl', d.letterhead_url);
+  });
+</script>
 </body>
 </html>
