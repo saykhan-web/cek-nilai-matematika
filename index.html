@@ -145,6 +145,10 @@
     body.role-siswa .nav-master-group,
     body.role-siswa .nav-nilai-group { display: none !important; }
     body.role-guru .nav-master-group { display: none !important; }
+    body.role-admin .nav-nilai-group,
+    body.role-guru .nav-nilai-group { display: block !important; }
+    body.role-admin #sec-nilai.open,
+    body.role-guru #sec-nilai.open { display: flex !important; }
     body.role-siswa #sidebar,
     body.role-guru #sidebar,
     body.role-admin #sidebar { display: flex; }
@@ -1257,23 +1261,33 @@
       const btn = e.target.closest('.sidebar-link[data-view]');
       if (!btn) return;
       const view = btn.dataset.view;
-      const isCustomView = view.startsWith('cbt-') || view.startsWith('dm-');
+      const isCustomView = view.startsWith('cbt-') || view.startsWith('dm-') || view === 'guru-profile';
       if (!isCustomView) {
         const cbtView = document.getElementById('view-cbt-embed');
         const dmView = document.getElementById('view-data-master');
+        const gpView = document.getElementById('view-guru-profile');
         if (cbtView) cbtView.style.display = 'none';
         if (dmView) dmView.style.display = 'none';
+        if (gpView) gpView.style.display = 'none';
 
-        const mainWrapper = document.getElementById('main-wrapper');
-        if (mainWrapper) {
-          Array.from(mainWrapper.children).forEach(el => {
-            if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.id !== 'view-data-master' && el.tagName !== 'SCRIPT') {
-              el.style.display = '';
-            }
-          });
+        const appContent = document.getElementById('app-content');
+        if (appContent) appContent.style.display = '';
+        const footer = document.querySelector('#main-wrapper > footer');
+        if (footer) footer.style.display = '';
+
+        // Pastikan status guru/admin tetap aktif sebelum app.js merender halaman Kelola Nilai
+        const session = typeof getAuthSession === 'function' ? getAuthSession() : null;
+        if (session && (session.role === 'admin' || session.role === 'guru')) {
+          document.body.classList.add('teacher-mode');
+          if (typeof window.state === 'object' && window.state !== null) {
+            window.state.isTeacher = true;
+            window.state.teacherMode = true;
+          }
+          if (typeof window.isTeacher !== 'undefined') window.isTeacher = true;
+          if (typeof window.teacherMode !== 'undefined') window.teacherMode = true;
         }
       }
-    });
+    }, true);
   </script>
   <script>
     // =========================================================================
@@ -1329,10 +1343,46 @@
           const inst = bootstrap.Modal.getInstance(pinEl);
           if (inst) inst.hide();
         }
+        // Pastikan variabel global umum di app.js juga aktif
+        if (typeof window.isTeacher !== 'undefined') window.isTeacher = true;
+        if (typeof window.teacherMode !== 'undefined') window.teacherMode = true;
+
         // Pastikan fungsi openTeacherLogin() langsung bypass tanpa minta PIN
         window.openTeacherLogin = function () {
           document.body.classList.add('teacher-mode');
+          const cbtView = document.getElementById('view-cbt-embed');
+          const dmView = document.getElementById('view-data-master');
+          const gpView = document.getElementById('view-guru-profile');
+          if (cbtView) cbtView.style.display = 'none';
+          if (dmView) dmView.style.display = 'none';
+          if (gpView) gpView.style.display = 'none';
+          const appContent = document.getElementById('app-content');
+          if (appContent) appContent.style.display = '';
         };
+
+        // Bungkus navigateTo agar selalu menampilkan #app-content dan menyembunyikan view lain
+        if (typeof window.navigateTo === 'function' && !window.navigateTo._wrapped) {
+          const origNavigateTo = window.navigateTo;
+          window.navigateTo = function (viewName, ...args) {
+            const cbtView = document.getElementById('view-cbt-embed');
+            const dmView = document.getElementById('view-data-master');
+            const gpView = document.getElementById('view-guru-profile');
+            if (cbtView) cbtView.style.display = 'none';
+            if (dmView) dmView.style.display = 'none';
+            if (gpView) gpView.style.display = 'none';
+            const appContent = document.getElementById('app-content');
+            if (appContent) appContent.style.display = '';
+            const footer = document.querySelector('#main-wrapper > footer');
+            if (footer) footer.style.display = '';
+            document.body.classList.add('teacher-mode');
+            if (typeof window.state === 'object' && window.state !== null) {
+              window.state.isTeacher = true;
+              window.state.teacherMode = true;
+            }
+            return origNavigateTo.apply(this, [viewName, ...args]);
+          };
+          window.navigateTo._wrapped = true;
+        }
       }
     }
 
@@ -1365,6 +1415,8 @@
       // Arahkan tampilan awal sesuai role
       if (validRole === 'guru') {
         openGuruProfile();
+      } else if (validRole === 'admin') {
+        if (typeof navigateTo === 'function') navigateTo('dashboard');
       } else if (validRole === 'siswa') {
         if (typeof navigateTo === 'function') navigateTo('student-portal');
       }
