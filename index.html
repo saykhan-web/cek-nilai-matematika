@@ -140,6 +140,24 @@
       body { background: #fff !important; }
       .card-modern { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
     }
+
+    /* Kontrol Tampilan Menu Berdasarkan Role */
+    body.role-siswa .nav-master-group,
+    body.role-siswa .nav-nilai-group { display: none !important; }
+    body.role-guru .nav-master-group { display: none !important; }
+    body.role-siswa #sidebar,
+    body.role-guru #sidebar,
+    body.role-admin #sidebar { display: flex; }
+    body.role-siswa #main-wrapper,
+    body.role-guru #main-wrapper,
+    body.role-admin #main-wrapper { margin-left: var(--sidebar-width); }
+    @media (max-width: 991.98px) {
+      body.role-siswa #main-wrapper,
+      body.role-guru #main-wrapper,
+      body.role-admin #main-wrapper { margin-left: 0 !important; }
+    }
+    /* Badge role di sidebar */
+    .role-badge-bar { font-size: 0.72rem; letter-spacing: 0.04em; }
   </style>
 </head>
 <body>
@@ -173,6 +191,7 @@
         <i class="bi bi-search"></i><span>Halaman Cek Nilai</span>
       </button>
 
+      <div class="nav-master-group">
       <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-master', this)">
         <span>Data Master</span><i class="bi bi-chevron-down"></i>
       </button>
@@ -196,12 +215,14 @@
           <i class="bi bi-arrow-repeat"></i><span>Sinkron ke CBT Pro</span>
         </button>
       </div>
+      </div>
 
       <div class="nav-section-title">Ujian Online</div>
       <button class="sidebar-link" data-view="cbt-dashboard" onclick="openCbtSubmenu('dashboard')">
         <i class="bi bi-laptop"></i><span>Ujian Online (CBT)</span>
       </button>
 
+      <div class="nav-nilai-group">
       <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-nilai', this)">
         <span>Kelola Nilai & Kelas</span><i class="bi bi-chevron-down"></i>
       </button>
@@ -237,14 +258,16 @@
           <i class="bi bi-gear"></i><span>Pengaturan Guru</span>
         </button>
       </div>
+      </div>
     </div>
 
     <div class="p-3 border-top border-secondary border-opacity-25 flex-shrink-0">
       <div id="sync-status-mini" class="small text-secondary mb-2">
         <i class="bi bi-check-circle text-success me-1"></i> Siap digunakan
       </div>
-      <button class="btn btn-sm btn-outline-danger w-100" onclick="logoutTeacher()">
-        <i class="bi bi-box-arrow-left me-1"></i> Keluar Mode Guru
+      <div id="active-user-info" class="small text-light mb-2 fw-semibold text-truncate"><i class="bi bi-person-circle me-1"></i>Belum Login</div>
+      <button class="btn btn-sm btn-outline-danger w-100" onclick="logoutUnified()">
+        <i class="bi bi-box-arrow-left me-1"></i> Keluar / Ganti Akun
       </button>
     </div>
   </aside>
@@ -275,8 +298,8 @@
         <button id="btn-sync-quick" class="btn btn-sm btn-outline-primary d-none" onclick="quickSyncAction()" title="Sinkronisasi Cepat">
           <i class="bi bi-arrow-repeat me-1"></i><span class="d-none d-md-inline">Sync</span>
         </button>
-        <button id="btn-teacher-login" class="btn btn-sm btn-outline-secondary" onclick="openTeacherLogin()" title="Khusus Guru Pengampu">
-          <i class="bi bi-person-lock me-1"></i><span>Login Guru</span>
+        <button id="btn-teacher-login" class="btn btn-sm btn-primary" onclick="openUnifiedLoginModal()" title="Login Admin / Guru / Siswa">
+          <i class="bi bi-box-arrow-in-right me-1"></i><span>Login</span>
         </button>
       </div>
     </header>
@@ -385,6 +408,78 @@
 
   <!-- Input File Excel Tersembunyi untuk Impor Siswa -->
   <input type="file" id="dmImportExcelInput" accept=".xlsx,.xls" style="display:none" onchange="handleImportSiswaExcel(event)" />
+
+
+  <!-- MODAL LOGIN TERPADU (ADMIN / GURU / SISWA) -->
+  <div class="modal fade" id="unifiedLoginModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-primary text-white">
+          <h6 class="modal-title fw-bold"><i class="bi bi-shield-lock-fill me-2"></i>Login MathGrade & CBT</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form onsubmit="submitUnifiedLogin(event)">
+          <div class="modal-body">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Pilih Peran</label>
+              <select id="loginRoleSelect" class="form-select form-select-sm" onchange="updateLoginHint()">
+                <option value="siswa">Siswa (NIS / NISN)</option>
+                <option value="guru">Guru (NIP / Password)</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold" id="loginUserLabel">NIS</label>
+              <input type="text" id="loginUsername" class="form-control form-control-sm" placeholder="Masukkan NIS" required autocomplete="username" />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold" id="loginPassLabel">NISN</label>
+              <input type="password" id="loginPassword" class="form-control form-control-sm" placeholder="Masukkan NISN" required autocomplete="current-password" />
+            </div>
+            <div id="loginErrorMsg" class="alert alert-danger py-1.5 px-2 small d-none mb-2"></div>
+            <div id="loginHint" class="small text-muted">
+              <i class="bi bi-info-circle me-1"></i>Siswa: gunakan <strong>NIS</strong> dan <strong>NISN</strong>.
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-sm w-100 fw-semibold">
+              <i class="bi bi-box-arrow-in-right me-1"></i> Masuk
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL WAJIB GANTI PASSWORD GURU -->
+  <div class="modal fade" id="changePassModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-warning text-dark">
+          <h6 class="modal-title fw-bold"><i class="bi bi-key-fill me-2"></i>Wajib Ganti Password</h6>
+        </div>
+        <form onsubmit="submitChangeTeacherPass(event)">
+          <div class="modal-body">
+            <p class="small text-muted mb-2">Anda masih menggunakan password default (<strong>123456</strong>). Silakan buat password baru untuk keamanan akun Anda.</p>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Password Baru</label>
+              <input type="password" id="newTeacherPass" class="form-control form-control-sm" minlength="6" placeholder="Minimal 6 karakter" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Ulangi Password Baru</label>
+              <input type="password" id="confirmTeacherPass" class="form-control form-control-sm" minlength="6" placeholder="Ulangi password baru" required />
+            </div>
+            <div id="changePassErr" class="alert alert-danger py-1.5 px-2 small d-none mb-0"></div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="submit" id="btnSaveNewPass" class="btn btn-warning btn-sm w-100 fw-semibold">
+              <i class="bi bi-check2-circle me-1"></i> Simpan Password Baru
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 
@@ -1062,6 +1157,274 @@
             }
           });
         }
+      }
+    });
+  </script>
+  <script>
+    // =========================================================================
+    // SISTEM AUTENTIKASI & ROLE (ADMIN / GURU / SISWA)
+    // =========================================================================
+    let unifiedLoginModalInst = null;
+    let changePassModalInst = null;
+
+    function getAuthSession() {
+      try { return JSON.parse(localStorage.getItem('MATHGRADE_SESSION') || 'null'); }
+      catch (_) { return null; }
+    }
+
+    function applyUserRole(role, userInfo = null) {
+      const validRole = ['admin', 'guru', 'siswa'].includes(role) ? role : 'siswa';
+      document.body.classList.remove('role-admin', 'role-guru', 'role-siswa');
+      document.body.classList.add('role-' + validRole);
+      if (validRole === 'admin' || validRole === 'guru') {
+        document.body.classList.add('teacher-mode');
+      } else {
+        document.body.classList.remove('teacher-mode');
+      }
+      localStorage.setItem('MATHGRADE_ROLE', validRole);
+
+      const infoEl = document.getElementById('active-user-info');
+      const loginBtn = document.getElementById('btn-teacher-login');
+      const roleLabel = validRole.toUpperCase();
+      if (infoEl) {
+        const displayName = userInfo?.name || (validRole === 'admin' ? 'Administrator' : roleLabel);
+        infoEl.innerHTML = `<i class="bi bi-person-circle me-1 text-info"></i><span class="badge bg-primary me-1">${roleLabel}</span>${displayName}`;
+      }
+      if (loginBtn) {
+        if (userInfo) {
+          loginBtn.className = 'btn btn-sm btn-outline-primary';
+          loginBtn.innerHTML = `<i class="bi bi-person-check me-1"></i><span>${roleLabel}</span>`;
+        } else {
+          loginBtn.className = 'btn btn-sm btn-primary';
+          loginBtn.innerHTML = `<i class="bi bi-box-arrow-in-right me-1"></i><span>Login</span>`;
+        }
+      }
+
+      // Batasi akses view jika bukan haknya
+      if (validRole !== 'admin') {
+        const dmView = document.getElementById('view-data-master');
+        if (dmView && dmView.style.display === 'block' && typeof navigateTo === 'function') {
+          navigateTo('student-portal');
+        }
+      }
+      if (validRole === 'siswa') {
+        const activeBtn = document.querySelector('.sidebar-link.active');
+        const view = activeBtn ? activeBtn.dataset.view : '';
+        if (view && view !== 'student-portal' && view !== 'cbt-dashboard' && typeof navigateTo === 'function') {
+          navigateTo('student-portal');
+        }
+      }
+    }
+
+    function openUnifiedLoginModal() {
+      const err = document.getElementById('loginErrorMsg');
+      if (err) err.classList.add('d-none');
+      if (!unifiedLoginModalInst) {
+        unifiedLoginModalInst = new bootstrap.Modal(document.getElementById('unifiedLoginModal'));
+      }
+      updateLoginHint();
+      unifiedLoginModalInst.show();
+    }
+
+    function updateLoginHint() {
+      const role = document.getElementById('loginRoleSelect').value;
+      const uLbl = document.getElementById('loginUserLabel');
+      const pLbl = document.getElementById('loginPassLabel');
+      const uInp = document.getElementById('loginUsername');
+      const pInp = document.getElementById('loginPassword');
+      const hint = document.getElementById('loginHint');
+
+      if (role === 'admin') {
+        uLbl.textContent = 'Username Admin';
+        uInp.placeholder = 'admin';
+        pLbl.textContent = 'Password Admin';
+        pInp.placeholder = '••••••';
+        hint.innerHTML = '<i class="bi bi-shield-check me-1"></i>Admin dapat mengakses seluruh menu & Data Master.';
+      } else if (role === 'guru') {
+        uLbl.textContent = 'NIP Guru';
+        uInp.placeholder = 'Masukkan NIP';
+        pLbl.textContent = 'Password';
+        pInp.placeholder = 'Default: 123456';
+        hint.innerHTML = '<i class="bi bi-info-circle me-1"></i>Password default guru: <strong>123456</strong> (wajib diganti saat login pertama).';
+      } else {
+        uLbl.textContent = 'NIS';
+        uInp.placeholder = 'Masukkan NIS';
+        pLbl.textContent = 'NISN';
+        pInp.placeholder = 'Masukkan NISN';
+        hint.innerHTML = '<i class="bi bi-info-circle me-1"></i>Siswa: gunakan <strong>NIS</strong> dan <strong>NISN</strong>.';
+      }
+    }
+
+    function getTeacherCustomPasswords() {
+      try { return JSON.parse(localStorage.getItem('TEACHER_CUSTOM_PASSWORDS') || '{}'); }
+      catch (_) { return {}; }
+    }
+
+    async function submitUnifiedLogin(e) {
+      e.preventDefault();
+      const role = document.getElementById('loginRoleSelect').value;
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      const errEl = document.getElementById('loginErrorMsg');
+      const btn = document.getElementById('btnLoginSubmit');
+
+      errEl.classList.add('d-none');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Memeriksa...';
+
+      try {
+        // 1. LOGIN ADMIN
+        if (role === 'admin') {
+          if (username === 'admin' && password === 'admin123') {
+            const session = { role: 'admin', username: 'admin', name: 'Administrator' };
+            localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+            applyUserRole('admin', session);
+            if (unifiedLoginModalInst) unifiedLoginModalInst.hide();
+          } else {
+            throw new Error('Username atau password Admin salah.');
+          }
+          return;
+        }
+
+        const client = getSupa();
+        if (!client) throw new Error('Koneksi Supabase belum terdeteksi.');
+
+        // 2. LOGIN GURU (NIP + default 123456 / custom password)
+        if (role === 'guru') {
+          const { data: teacher, error } = await client
+            .from('master_teachers')
+            .select('*')
+            .eq('nip', username)
+            .maybeSingle();
+          if (error) throw error;
+          if (!teacher) throw new Error('NIP tidak ditemukan di Data Master Guru.');
+
+          const localMap = getTeacherCustomPasswords();
+          const savedPass = teacher.password || localMap[username] || '123456';
+          if (password !== savedPass) {
+            throw new Error('Password Guru salah.');
+          }
+
+          const session = {
+            role: 'guru',
+            username: teacher.nip,
+            name: teacher.full_name || teacher.nip,
+            teacherId: teacher.id
+          };
+          localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+          applyUserRole('guru', session);
+          if (unifiedLoginModalInst) unifiedLoginModalInst.hide();
+
+          // Wajib ganti password jika masih default 123456
+          if (savedPass === '123456') {
+            if (!changePassModalInst) {
+              changePassModalInst = new bootstrap.Modal(document.getElementById('changePassModal'));
+            }
+            document.getElementById('newTeacherPass').value = '';
+            document.getElementById('confirmTeacherPass').value = '';
+            document.getElementById('changePassErr').classList.add('d-none');
+            changePassModalInst.show();
+          }
+          return;
+        }
+
+        // 3. LOGIN SISWA (NIS + NISN)
+        if (role === 'siswa') {
+          const { data: student, error } = await client
+            .from('students')
+            .select('*')
+            .eq('nis', username)
+            .maybeSingle();
+          if (error) throw error;
+          if (!student) throw new Error('NIS tidak ditemukan.');
+
+          const validNisn = String(student.nisn || student.NISN || '').trim();
+          if (!validNisn || password !== validNisn) {
+            throw new Error('NISN tidak sesuai dengan NIS tersebut.');
+          }
+
+          const session = {
+            role: 'siswa',
+            username: student.nis,
+            name: student.name || student.nama || student.nis,
+            studentId: student.id
+          };
+          localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+          applyUserRole('siswa', session);
+          if (unifiedLoginModalInst) unifiedLoginModalInst.hide();
+        }
+      } catch (err) {
+        errEl.textContent = err.message || 'Gagal login.';
+        errEl.classList.remove('d-none');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> Masuk';
+      }
+    }
+
+    async function submitChangeTeacherPass(e) {
+      e.preventDefault();
+      const newPass = document.getElementById('newTeacherPass').value.trim();
+      const confirmPass = document.getElementById('confirmTeacherPass').value.trim();
+      const errEl = document.getElementById('changePassErr');
+      const btn = document.getElementById('btnSaveNewPass');
+      errEl.classList.add('d-none');
+
+      if (newPass.length < 6) {
+        errEl.textContent = 'Password minimal 6 karakter.';
+        errEl.classList.remove('d-none');
+        return;
+      }
+      if (newPass === '123456') {
+        errEl.textContent = 'Password baru tidak boleh sama dengan password default (123456).';
+        errEl.classList.remove('d-none');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        errEl.textContent = 'Konfirmasi password tidak cocok.';
+        errEl.classList.remove('d-none');
+        return;
+      }
+
+      const session = getAuthSession();
+      if (!session || session.role !== 'guru') return;
+
+      btn.disabled = true;
+      try {
+        // Simpan ke localStorage agar tetap berfungsi walau kolom password belum ada di DB
+        const localMap = getTeacherCustomPasswords();
+        localMap[session.username] = newPass;
+        localStorage.setItem('TEACHER_CUSTOM_PASSWORDS', JSON.stringify(localMap));
+
+        // Coba simpan juga ke Supabase jika kolom password tersedia di master_teachers
+        const client = getSupa();
+        if (client && session.teacherId) {
+          await client.from('master_teachers').update({ password: newPass }).eq('id', session.teacherId);
+        }
+
+        if (changePassModalInst) changePassModalInst.hide();
+        alert('Password baru berhasil disimpan!');
+      } catch (_) {
+        if (changePassModalInst) changePassModalInst.hide();
+        alert('Password baru berhasil disimpan secara lokal.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function logoutUnified() {
+      localStorage.removeItem('MATHGRADE_SESSION');
+      applyUserRole('siswa', null);
+      if (typeof navigateTo === 'function') navigateTo('student-portal');
+      openUnifiedLoginModal();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const session = getAuthSession();
+      if (session && session.role) {
+        applyUserRole(session.role, session);
+      } else {
+        applyUserRole('siswa', null);
       }
     });
   </script>
