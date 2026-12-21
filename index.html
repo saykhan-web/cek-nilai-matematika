@@ -3,147 +3,493 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EduSpace - Portal Akademik & Administrasi Guru</title>
-  <!-- Bootstrap 5 CSS & Icons -->
+  <title>Portal Cek Nilai Matematika & E-Rapor</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
-  <!-- Supabase JS Client -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --sidebar-width: 260px;
-      --primary-grad: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+      --sidebar-width: 270px;
+      --primary-grad: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      --sidebar-bg: #0f172a;
+      --sidebar-hover: #1e293b;
+      --sidebar-active: #2563eb;
     }
     body {
-      background-color: #f4f6f9;
+      background-color: #f1f5f9;
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
       overflow-x: hidden;
     }
-    /* Sidebar */
     #sidebar {
       width: var(--sidebar-width);
       min-height: 100vh;
-      background: #1e293b;
+      max-height: 100vh;
+      background: var(--sidebar-bg);
       color: #e2e8f0;
       position: fixed;
       top: 0;
       left: 0;
-      z-index: 1000;
-      transition: transform 0.25s ease;
+      z-index: 1045;
+      transition: transform 0.3s ease, margin-left 0.3s ease;
+      display: none;
+      flex-direction: column;
     }
-    #sidebar .brand {
-      padding: 1.25rem 1.25rem;
-      font-weight: 700;
-      font-size: 1.2rem;
+    body.teacher-mode #sidebar { display: flex; }
+    #sidebar.collapsed { margin-left: calc(var(--sidebar-width) * -1); }
+    #main-wrapper {
+      margin-left: 0;
+      transition: margin-left 0.3s ease;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    body.teacher-mode #main-wrapper { margin-left: var(--sidebar-width); }
+    body.teacher-mode #main-wrapper.expanded { margin-left: 0; }
+    .sidebar-brand {
+      padding: 1.25rem;
       border-bottom: 1px solid rgba(255,255,255,0.08);
+      background: rgba(15, 23, 42, 0.95);
+      flex-shrink: 0;
+    }
+    .sidebar-nav {
+      padding: 0.75rem;
+      flex-grow: 1;
+      overflow-y: auto;
+    }
+    .sidebar-nav::-webkit-scrollbar { width: 5px; }
+    .sidebar-nav::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 4px;
+    }
+    .nav-section-toggle {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      justify-content: space-between;
+      width: 100%;
+      background: transparent;
+      border: none;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      font-weight: 700;
+      padding: 0.75rem 0.85rem 0.35rem;
+      cursor: pointer;
+    }
+    .nav-section-toggle:hover { color: #ffffff; }
+    .nav-section-items { display: none; flex-direction: column; }
+    .nav-section-items.open { display: flex; }
+    .nav-section-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      font-weight: 700;
+      padding: 0.75rem 0.85rem 0.35rem;
     }
     .sidebar-link {
-      width: 100%;
-      border: none;
-      background: transparent;
-      color: #cbd5e1;
-      text-align: left;
-      padding: 0.72rem 1.25rem;
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      font-size: 0.92rem;
-      transition: all 0.15s ease;
-    }
-    .sidebar-link:hover {
-      background: rgba(255,255,255,0.06);
-      color: #fff;
-    }
-    .sidebar-link.active {
-      background: #0d6efd;
-      color: #fff;
-      font-weight: 600;
-    }
-    /* Main wrapper */
-    #main-wrapper {
-      margin-left: var(--sidebar-width);
-      min-height: 100vh;
-      transition: margin-left 0.25s ease;
-    }
-    .topbar {
-      background: #fff;
-      border-bottom: 1px solid #e2e8f0;
-      padding: 0.75rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .card-modern {
+      padding: 0.62rem 0.9rem;
+      color: #cbd5e1;
+      text-decoration: none;
+      border-radius: 0.6rem;
+      font-weight: 500;
+      font-size: 0.9rem;
+      margin-bottom: 0.2rem;
+      transition: all 0.2s;
+      cursor: pointer;
       border: none;
-      border-radius: 0.75rem;
-      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      background: transparent;
+      width: 100%;
+      text-align: left;
     }
-    /* Mobile Responsive */
+    .sidebar-link:hover { background: var(--sidebar-hover); color: #ffffff; }
+    .sidebar-link.active {
+      background: var(--sidebar-active);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 1040;
+    }
     @media (max-width: 991.98px) {
-      #sidebar {
-        transform: translateX(-100%);
-      }
-      #sidebar.show {
-        transform: translateX(0);
-      }
-      #main-wrapper {
-        margin-left: 0;
-      }
+      #sidebar { transform: translateX(-100%); margin-left: 0 !important; }
+      body.teacher-mode #sidebar.mobile-open { transform: translateX(0); }
+      body.teacher-mode #sidebar.mobile-open + .sidebar-backdrop { display: block; }
+      body.teacher-mode #main-wrapper { margin-left: 0 !important; }
     }
+    .table-matrix th.sticky-col,
+    .table-matrix td.sticky-col {
+      position: sticky; left: 0; background-color: #ffffff; z-index: 2;
+      box-shadow: 2px 0 5px rgba(0,0,0,0.04);
+    }
+    .table-matrix thead th.sticky-col { background-color: #f8fafc; z-index: 3; }
+    .score-input { width: 74px; text-align: center; font-weight: 600; padding: 0.3rem 0.4rem; }
+    .hero-student { background: var(--primary-grad); color: white; border-radius: 1rem; }
+    .card-modern { border: none; border-radius: 0.9rem; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05); }
+    @media print {
+      #sidebar, .topbar-nav, .no-print { display: none !important; }
+      #main-wrapper { margin-left: 0 !important; }
+      body { background: #fff !important; }
+      .card-modern { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+
+    /* Kontrol Tampilan Menu Berdasarkan Role */
+    body.role-siswa .nav-master-group,
+    body.role-siswa .nav-nilai-group { display: none !important; }
+    body.role-guru .nav-master-group { display: none !important; }
+    body.role-siswa #sidebar,
+    body.role-guru #sidebar,
+    body.role-admin #sidebar { display: flex; }
+    body.role-siswa #main-wrapper,
+    body.role-guru #main-wrapper,
+    body.role-admin #main-wrapper { margin-left: var(--sidebar-width); }
+    @media (max-width: 991.98px) {
+      body.role-siswa #main-wrapper,
+      body.role-guru #main-wrapper,
+      body.role-admin #main-wrapper { margin-left: 0 !important; }
+    }
+    /* Badge role di sidebar */
+    .role-badge-bar { font-size: 0.72rem; letter-spacing: 0.04em; }
+
+    /* Gerbang Login Full-Screen (Tidak Menampilkan Data Sebelum Login) */
+    body.auth-locked #sidebar,
+    body.auth-locked #main-wrapper,
+    body.auth-locked .sidebar-backdrop {
+      display: none !important;
+    }
+    #auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.25), transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(99, 102, 241, 0.28), transparent 45%),
+        linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #1d4ed8 100%);
+      overflow-y: auto;
+    }
+    body.auth-locked #auth-gate {
+      display: flex;
+    }
+    .gate-card {
+      width: 100%;
+      max-width: 430px;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(12px);
+      border-radius: 1.25rem;
+      box-shadow: 0 25px 60px -12px rgba(2, 6, 23, 0.55);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+    .gate-header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      color: #fff;
+      padding: 2rem 1.75rem 1.5rem;
+      text-align: center;
+    }
+    .gate-icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.9rem;
+      margin-bottom: 0.85rem;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+    }
+    .gate-body {
+      padding: 1.75rem;
+    }
+    .gate-input-group .input-group-text {
+      background: #f8fafc;
+      border-right: none;
+      color: #64748b;
+    }
+    .gate-input-group .form-control {
+      border-left: none;
+      background: #f8fafc;
+    }
+    .gate-input-group .form-control:focus {
+      box-shadow: none;
+      background: #fff;
+      border-color: #cbd5e1;
+    }
+    .gate-input-group:focus-within {
+      box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.18);
+      border-radius: 0.5rem;
+    }
+    .gate-btn {
+      background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+      border: none;
+      padding: 0.72rem 1rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .gate-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(37, 99, 235, 0.35);
+    }
+    /* Menu Profil Guru (khusus role guru) */
+    .nav-guru-only { display: none !important; }
+    body.role-guru .nav-guru-only { display: flex !important; }
   </style>
 </head>
-<body>
+<body class="auth-locked">
 
-  <!-- ================= SIDEBAR ================= -->
-  <nav id="sidebar">
-    <div class="brand text-white">
-      <i class="bi bi-mortarboard-fill text-primary fs-4"></i>
-      <span>EduSpace</span>
+  <!-- GERBANG LOGIN FULL-SCREEN (AUTO-DETECT ROLE) -->
+  <div id="auth-gate">
+    <div class="gate-card">
+      <div class="gate-header">
+        <div class="gate-icon">
+          <i class="bi bi-mortarboard-fill"></i>
+        </div>
+        <h4 class="fw-bold mb-1" id="gate-title">MathGrade & CBT Pro</h4>
+        <p class="small mb-0 opacity-75">Portal Terpadu Nilai, E-Rapor & Ujian Online</p>
+      </div>
+      <div class="gate-body">
+        <form id="gateLoginForm" onsubmit="submitUnifiedLogin(event)">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">Username / NIP / NIS</label>
+            <div class="input-group gate-input-group">
+              <span class="input-group-text"><i class="bi bi-person-fill"></i></span>
+              <input type="text" id="loginUsername" class="form-control form-control-lg fs-6"
+                placeholder="Masukkan Username, NIP, atau NIS" required autocomplete="username" />
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">Password / NISN</label>
+            <div class="input-group gate-input-group">
+              <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
+              <input type="password" id="loginPassword" class="form-control form-control-lg fs-6"
+                placeholder="Masukkan Password atau NISN" required autocomplete="current-password" />
+              <button class="btn btn-light border border-start-0 text-secondary" type="button" onclick="toggleGatePassword()">
+                <i class="bi bi-eye" id="gateEyeIcon"></i>
+              </button>
+            </div>
+          </div>
+          <div id="loginErrorMsg" class="alert alert-danger py-2 px-3 small d-none mb-3">
+            <i class="bi bi-exclamation-circle me-1"></i><span></span>
+          </div>
+          <button type="submit" id="btnLoginSubmit" class="btn btn-primary gate-btn w-100 rounded-3">
+            <i class="bi bi-box-arrow-in-right me-1"></i> Masuk ke Portal
+          </button>
+        </form>
+        <div class="text-center mt-4 pt-3 border-top">
+          <small class="text-muted">Sistem mendeteksi hak akses Anda secara otomatis berdasarkan akun yang dimasukkan.</small>
+        </div>
+      </div>
     </div>
-    <div class="py-3">
-      <div class="px-3 mb-1 text-uppercase small text-secondary fw-bold" style="font-size: 0.7rem;">Kelola Nilai & Kelas</div>
-      <button class="sidebar-link active" data-view="edu-absensi" onclick="openEduModule('absensi')">
-        <i class="bi bi-calendar-check"></i><span>Input Absen (Edu)</span>
-      </button>
-      <button class="sidebar-link" data-view="edu-nilai" onclick="openEduModule('nilai')">
-        <i class="bi bi-star-fill"></i><span>Input Nilai (Edu)</span>
-      </button>
-      <button class="sidebar-link" data-view="edu-jurnal" onclick="openEduModule('jurnal')">
-        <i class="bi bi-journal-text"></i><span>Input Jurnal</span>
-      </button>
-      <button class="sidebar-link" data-view="edu-foto" onclick="openEduModule('foto')">
-        <i class="bi bi-camera-fill"></i><span>Input Foto Kegiatan</span>
-      </button>
+  </div>
 
-      <div class="px-3 mt-4 mb-1 text-uppercase small text-secondary fw-bold" style="font-size: 0.7rem;">Data Master</div>
-      <button class="sidebar-link" data-view="edu-siswa" onclick="openEduModule('siswa')">
-        <i class="bi bi-people-fill"></i><span>Data Siswa</span>
-      </button>
-      <button class="sidebar-link" data-view="edu-pengaturan" onclick="openEduModule('pengaturan')">
-        <i class="bi bi-gear-fill"></i><span>Pengaturan & Supabase</span>
-      </button>
-    </div>
-  </nav>
 
-  <!-- ================= MAIN WRAPPER ================= -->
-  <div id="main-wrapper">
-    <header class="topbar sticky-top">
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sidebar-brand d-flex align-items-center justify-content-between">
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-sm btn-outline-secondary d-lg-none" onclick="document.getElementById('sidebar').classList.toggle('show')">
+        <div class="bg-primary text-white rounded-3 d-flex align-items-center justify-content-center" style="width:38px;height:38px;">
+          <i class="bi bi-calculator-fill fs-5"></i>
+        </div>
+        <div>
+          <div class="fw-bold text-white lh-1">MathGrade</div>
+          <small class="text-secondary" style="font-size:0.72rem;">Panel Guru Matematika</small>
+        </div>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary d-lg-none text-white border-0" onclick="toggleSidebar()">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="px-3 pt-2 flex-shrink-0">
+      <span class="badge bg-info text-dark w-100 py-1.5" style="font-size:0.7rem;">
+        <i class="bi bi-hdd-network me-1"></i> ONLINE CLOUD (SUPABASE)
+      </span>
+    </div>
+
+    <div class="sidebar-nav">
+      <div class="nav-section-title">Tampilan Siswa</div>
+      <button class="sidebar-link active" data-view="student-portal" onclick="navigateTo('student-portal')">
+        <i class="bi bi-search"></i><span>Halaman Cek Nilai</span>
+      </button>
+
+      <div class="nav-master-group">
+      <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-master', this)">
+        <span>Data Master</span><i class="bi bi-chevron-down"></i>
+      </button>
+      <div id="sec-master" class="nav-section-items open">
+        <button class="sidebar-link" data-view="dm-identitas" onclick="openDataMaster('identitas')">
+          <i class="bi bi-building-gear"></i><span>Identitas Sekolah</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-guru" onclick="openDataMaster('guru')">
+          <i class="bi bi-person-badge"></i><span>Data Guru</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-siswa" onclick="openDataMaster('siswa')">
+          <i class="bi bi-people"></i><span>Data Siswa</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-mapel" onclick="openDataMaster('mapel')">
+          <i class="bi bi-book"></i><span>Data Mapel</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-kelas" onclick="openDataMaster('kelas')">
+          <i class="bi bi-building"></i><span>Data Kelas</span>
+        </button>
+        <button class="sidebar-link" data-view="dm-sync" onclick="openDataMaster('sync')">
+          <i class="bi bi-arrow-repeat"></i><span>Sinkron ke CBT Pro</span>
+        </button>
+      </div>
+      </div>
+
+      <div class="nav-section-title">Ujian Online</div>
+      <button class="sidebar-link" data-view="cbt-dashboard" onclick="openCbtSubmenu('dashboard')">
+        <i class="bi bi-laptop"></i><span>Ujian Online (CBT)</span>
+      </button>
+
+      <div class="nav-nilai-group">
+      <button type="button" class="nav-section-toggle" onclick="toggleNavSection('sec-nilai', this)">
+        <span>Kelola Nilai & Kelas</span><i class="bi bi-chevron-down"></i>
+      </button>
+      <div id="sec-nilai" class="nav-section-items open">
+        <button class="sidebar-link nav-guru-only" data-view="guru-profile" onclick="openGuruProfile()">
+          <i class="bi bi-person-lines-fill"></i><span>Profil & Mapel Saya</span>
+        </button>
+        <!-- MENU EDUSPACE BARU -->
+        <button class="sidebar-link" data-view="edu-absensi" onclick="openEduModule('absensi')">
+          <i class="bi bi-calendar-check"></i><span>Input Absen (Edu)</span>
+        </button>
+        <button class="sidebar-link" data-view="edu-nilai" onclick="openEduModule('nilai')">
+          <i class="bi bi-star-fill"></i><span>Input Nilai (Edu)</span>
+        </button>
+        <button class="sidebar-link" data-view="edu-jurnal" onclick="openEduModule('jurnal')">
+          <i class="bi bi-journal-text"></i><span>Input Jurnal</span>
+        </button>
+        <button class="sidebar-link" data-view="edu-foto" onclick="openEduModule('foto')">
+          <i class="bi bi-camera-fill"></i><span>Input Foto Kegiatan</span>
+        </button>
+        <!-- AKHIR MENU EDUSPACE -->
+        <button class="sidebar-link" data-view="dashboard" onclick="navigateTo('dashboard')">
+          <i class="bi bi-speedometer2"></i><span>Dashboard & Statistik</span>
+        </button>
+        <button class="sidebar-link" data-view="student-recap" onclick="navigateTo('student-recap')">
+          <i class="bi bi-people-fill"></i><span>Siswa & Rekap Nilai</span>
+        </button>
+        <button class="sidebar-link" data-view="input-grades" onclick="navigateTo('input-grades')">
+          <i class="bi bi-pencil-square"></i><span>Input Nilai (Kelas/Siswa)</span>
+        </button>
+        <button class="sidebar-link" data-view="import-data" onclick="navigateTo('import-data')">
+          <i class="bi bi-file-earmark-arrow-up"></i><span>Import Siswa & Nilai</span>
+        </button>
+        <button class="sidebar-link" data-view="manage-classes" onclick="navigateTo('manage-classes')">
+          <i class="bi bi-sliders"></i><span>Kelas & Bobot (100%)</span>
+        </button>
+        <button class="sidebar-link" data-view="grade-conversion" onclick="navigateTo('grade-conversion')">
+          <i class="bi bi-magic"></i><span>Konversi Nilai</span>
+        </button>
+        <button class="sidebar-link" data-view="rapor-comparison" onclick="navigateTo('rapor-comparison')">
+          <i class="bi bi-graph-up"></i><span>Perbandingan Rapor (Smt 5)</span>
+        </button>
+        <button class="sidebar-link" data-view="export-erapor" onclick="navigateTo('export-erapor')">
+          <i class="bi bi-file-earmark-excel"></i><span>Ekspor Excel E-Rapor</span>
+        </button>
+        <button class="sidebar-link" data-view="sync-cloud" onclick="navigateTo('sync-cloud')">
+          <i class="bi bi-arrow-repeat"></i><span>Sinkronisasi 2-Arah</span>
+        </button>
+        <button class="sidebar-link" data-view="settings" onclick="navigateTo('settings')">
+          <i class="bi bi-gear"></i><span>Pengaturan Guru</span>
+        </button>
+      </div>
+      </div>
+    </div>
+
+    <div class="p-3 border-top border-secondary border-opacity-25 flex-shrink-0">
+      <div id="sync-status-mini" class="small text-secondary mb-2">
+        <i class="bi bi-check-circle text-success me-1"></i> Siap digunakan
+      </div>
+      <div id="active-user-info" class="small text-light mb-2 fw-semibold text-truncate"><i class="bi bi-person-circle me-1"></i>Belum Login</div>
+      <button class="btn btn-sm btn-outline-danger w-100" onclick="logoutUnified()">
+        <i class="bi bi-box-arrow-left me-1"></i> Keluar / Ganti Akun
+      </button>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" onclick="toggleSidebar()"></div>
+
+  <!-- MAIN CONTENT WRAPPER -->
+  <div id="main-wrapper">
+    <header class="topbar-nav bg-white border-bottom px-3 px-md-4 py-2.5 d-flex align-items-center justify-content-between sticky-top">
+      <div class="d-flex align-items-center gap-2">
+        <button id="btn-sidebar-toggle" class="btn btn-light border d-none" onclick="toggleSidebar()" title="Sembunyikan/Tampilkan Sidebar">
           <i class="bi bi-list fs-5"></i>
         </button>
-        <span class="fw-semibold text-dark" id="header-school-name">Sistem Administrasi Sekolah</span>
+        <div class="d-flex align-items-center gap-2">
+          <div id="brand-icon-public" class="bg-primary text-white rounded-3 d-flex align-items-center justify-content-center" style="width:34px;height:34px;">
+            <i class="bi bi-calculator-fill"></i>
+          </div>
+          <div>
+            <h6 class="mb-0 fw-bold text-dark" id="topbar-title">Portal Cek Nilai Matematika</h6>
+            <small class="text-muted d-none d-sm-inline" id="topbar-subtitle">Semester Ganjil • Tahun Ajaran 2026/2027</small>
+          </div>
+        </div>
       </div>
+
       <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-success-subtle text-success border border-success-subtle" id="supa-status-badge">Mode Lokal</span>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-2 d-none d-md-inline-block" id="topbar-school">
+          Portal Nilai Siswa
+        </span>
+        <button id="btn-sync-quick" class="btn btn-sm btn-outline-primary d-none" onclick="quickSyncAction()" title="Sinkronisasi Cepat">
+          <i class="bi bi-arrow-repeat me-1"></i><span class="d-none d-md-inline">Sync</span>
+        </button>
+        <button id="btn-teacher-login" class="btn btn-sm btn-outline-danger" onclick="logoutUnified()" title="Keluar dari akun">
+          <i class="bi bi-box-arrow-right me-1"></i><span>Keluar</span>
+        </button>
       </div>
     </header>
 
-    <!-- Wadah Modul EduSpace -->
-    <div id="view-edu-module" style="padding: 1.5rem;">
+    <!-- Wadah CBT Pro Terintegrasi -->
+    <div id="view-cbt-embed" style="display: none; height: calc(100vh - 64px); width: 100%; padding: 0;">
+      <iframe id="cbtIframe" src="" style="width: 100%; height: 100%; border: none; background: #fff;" allowfullscreen></iframe>
+    </div>
+
+    <!-- Wadah Data Master Terpadu -->
+    <div id="view-data-master" style="display: none; padding: 1.5rem;">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+          <h4 class="mb-0 fw-bold text-dark" id="dm-title">Data Master</h4>
+          <small class="text-muted" id="dm-subtitle">Satu sumber data terpadu untuk MathGrade dan CBT Pro</small>
+        </div>
+        <button type="button" id="btnSyncMaster" class="btn btn-success btn-sm fw-semibold" onclick="sinkronDataMasterKeCbt()">
+          <i class="bi bi-arrow-repeat me-1"></i> Sinkronkan Data ke CBT Pro
+        </button>
+      </div>
+      <div id="dm-content" class="card card-modern">
+        <div class="card-body"></div>
+      </div>
+      <div id="syncMasterStatus" class="mt-3"></div>
+    </div>
+
+    <!-- Wadah Profil & Mapel Guru (Khusus Guru) -->
+    <div id="view-guru-profile" style="display: none; padding: 1.5rem;">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+          <h4 class="mb-0 fw-bold text-dark">Profil & Mata Pelajaran Diampu</h4>
+          <small class="text-muted">Kelola data diri dan daftar mata pelajaran yang Anda ampu untuk penginputan nilai.</small>
+        </div>
+      </div>
+      <div id="guru-profile-content"></div>
+    </div>
+
+    <!-- Wadah Modul EduSpace (Absensi, Nilai, Jurnal, Foto) -->
+    <div id="view-edu-module" style="display: none; padding: 1.5rem;">
       <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
           <h4 class="mb-0 fw-bold text-dark" id="edu-title">Modul EduSpace</h4>
@@ -151,23 +497,131 @@
         </div>
         <div id="edu-header-actions" class="d-flex flex-wrap gap-2"></div>
       </div>
-
-      <!-- Tombol Cepat Antar Modul -->
       <div class="d-flex flex-wrap gap-2 mb-3 no-print">
         <button class="btn btn-sm btn-outline-primary" onclick="openEduModule('absensi')"><i class="bi bi-calendar-check me-1"></i>Absensi</button>
         <button class="btn btn-sm btn-outline-success" onclick="openEduModule('nilai')"><i class="bi bi-star me-1"></i>Nilai</button>
         <button class="btn btn-sm btn-outline-info" onclick="openEduModule('jurnal')"><i class="bi bi-journal-text me-1"></i>Jurnal</button>
         <button class="btn btn-sm btn-outline-secondary" onclick="openEduModule('foto')"><i class="bi bi-camera me-1"></i>Dokumentasi Foto</button>
       </div>
-
       <div id="edu-content" class="card card-modern">
         <div class="card-body"></div>
       </div>
     </div>
+
+    <!-- Main Container -->
+    <main class="container-fluid p-3 p-md-4 flex-grow-1" id="app-content"></main>
+
+    <footer class="text-center text-muted small py-3 border-top bg-white no-print">
+      <span id="footer-school-info">Sistem Informasi Nilai Matematika</span>
+    </footer>
   </div>
 
-  <!-- ================= MODALS ================= -->
-  <!-- MODAL EDU: ABSENSI HARIAN -->
+  <!-- PIN MODAL -->
+  <div class="modal fade" id="pinModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-dark text-white">
+          <h6 class="modal-title"><i class="bi bi-shield-lock me-2"></i>Login Guru Matematika</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2">Masukkan PIN Guru untuk membuka menu pengelolaan nilai.</p>
+          <input type="password" id="pin-input" class="form-control form-control-lg text-center fw-bold" maxlength="12" placeholder="••••••" onkeyup="if(event.key==='Enter') verifyPin()" />
+          <div id="pin-error" class="text-danger small mt-2 d-none">PIN tidak sesuai. Silakan coba lagi.</div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-primary w-100" onclick="verifyPin()">Masuk Portal Guru</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CRUD DATA MASTER -->
+  <div class="modal fade" id="dmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-primary text-white">
+          <h6 class="modal-title" id="dmModalTitle">Form Data Master</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="dmForm" onsubmit="submitDmForm(event)">
+          <div class="modal-body" id="dmModalBody"></div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary" id="dmBtnSave">
+              <i class="bi bi-save me-1"></i> Simpan Data
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NAIKKAN KELAS -->
+  <div class="modal fade" id="promoteModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-warning text-dark">
+          <h6 class="modal-title fw-bold"><i class="bi bi-arrow-up-circle me-1"></i> Naikkan Kelas</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form onsubmit="submitPromoteClass(event)">
+          <div class="modal-body">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Kelas Asal</label>
+              <select id="promoFromClass" name="fromClass" class="form-select form-select-sm" required></select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Kelas Tujuan Baru</label>
+              <input id="promoToClass" name="toClass" class="form-control form-control-sm" placeholder="Contoh: XI A" required />
+            </div>
+            <div class="small text-muted">Seluruh siswa pada kelas asal akan dipindahkan ke kelas tujuan.</div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-warning btn-sm fw-semibold" id="btnSubmitPromote">
+              <i class="bi bi-check2-circle me-1"></i> Proses Naik Kelas
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input File Excel Tersembunyi untuk Impor Siswa -->
+  <input type="file" id="dmImportExcelInput" accept=".xlsx,.xls" style="display:none" onchange="handleImportSiswaExcel(event)" />
+
+  <!-- MODAL WAJIB GANTI PASSWORD GURU -->
+  <div class="modal fade" id="changePassModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-warning text-dark">
+          <h6 class="modal-title fw-bold"><i class="bi bi-key-fill me-2"></i>Wajib Ganti Password</h6>
+        </div>
+        <form onsubmit="submitChangeTeacherPass(event)">
+          <div class="modal-body">
+            <p class="small text-muted mb-2">Anda masih menggunakan password default (<strong>123456</strong>). Silakan buat password baru untuk keamanan akun Anda.</p>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Password Baru</label>
+              <input type="password" id="newTeacherPass" class="form-control form-control-sm" minlength="6" placeholder="Minimal 6 karakter" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Ulangi Password Baru</label>
+              <input type="password" id="confirmTeacherPass" class="form-control form-control-sm" minlength="6" placeholder="Ulangi password baru" required />
+            </div>
+            <div id="changePassErr" class="alert alert-danger py-1.5 px-2 small d-none mb-0"></div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="submit" id="btnSaveNewPass" class="btn btn-warning btn-sm w-100 fw-semibold">
+              <i class="bi bi-check2-circle me-1"></i> Simpan Password Baru
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL EDUSPACE ================= -->
   <div class="modal fade" id="eduModalAbsensi" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content border-0 shadow">
@@ -202,7 +656,6 @@
     </div>
   </div>
 
-  <!-- MODAL EDU: KATEGORI NILAI -->
   <div class="modal fade" id="eduModalKategori" tabindex="-1">
     <div class="modal-dialog modal-sm modal-dialog-centered">
       <div class="modal-content border-0 shadow">
@@ -222,7 +675,6 @@
     </div>
   </div>
 
-  <!-- MODAL EDU: INPUT NILAI MASSAL -->
   <div class="modal fade" id="eduModalNilai" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
       <div class="modal-content border-0 shadow">
@@ -259,7 +711,6 @@
     </div>
   </div>
 
-  <!-- MODAL EDU: JURNAL MENGAJAR -->
   <div class="modal fade" id="eduModalJurnal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow">
@@ -301,7 +752,6 @@
     </div>
   </div>
 
-  <!-- MODAL EDU: UPLOAD FOTO KEGIATAN -->
   <div class="modal fade" id="eduModalFoto" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow">
@@ -344,68 +794,1138 @@
       </div>
     </div>
   </div>
+  <!-- ================= AKHIR MODAL EDUSPACE ================= -->
 
-  <!-- MODAL TAMBAH SISWA -->
-  <div class="modal fade" id="eduModalSiswa" tabindex="-1">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header bg-dark text-white">
-          <h6 class="modal-title fw-bold">Tambah Siswa</h6>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-        </div>
-        <form onsubmit="saveEduSiswa(event)">
-          <div class="modal-body">
-            <div class="mb-2">
-              <label class="form-label small fw-semibold">NIS</label>
-              <input type="text" id="eduSiswaNis" class="form-control form-control-sm" required />
-            </div>
-            <div class="mb-2">
-              <label class="form-label small fw-semibold">Nama Lengkap</label>
-              <input type="text" id="eduSiswaNama" class="form-control form-control-sm" required />
-            </div>
-            <div class="mb-2">
-              <label class="form-label small fw-semibold">Kelas</label>
-              <input type="text" id="eduSiswaKelas" class="form-control form-control-sm" placeholder="Contoh: X-A" required />
-            </div>
-          </div>
-          <div class="modal-footer border-0 pt-0">
-            <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
-            <button type="submit" class="btn btn-dark btn-sm">Simpan</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 
-  <!-- Bootstrap JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js?v=20261214-v11"></script>
+  <script>
+    function getSupa() {
+      if (window._dmSupabase) return window._dmSupabase;
+      if (window.supabaseClient) return (window._dmSupabase = window.supabaseClient);
+      if (window.sb) return (window._dmSupabase = window.sb);
+      if (window._supabase) return (window._dmSupabase = window._supabase);
+      if (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey && window.supabase && window.supabase.createClient) {
+        window._dmSupabase = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+        return window._dmSupabase;
+      }
+      return null;
+    }
+
+    function toggleNavSection(id, btn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('open');
+      const icon = btn.querySelector('i');
+      if (icon) {
+        icon.classList.toggle('bi-chevron-down', el.classList.contains('open'));
+        icon.classList.toggle('bi-chevron-right', !el.classList.contains('open'));
+      }
+    }
+
+    function openCbtSubmenu(tab = 'dashboard') {
+      const mainWrapper = document.getElementById('main-wrapper');
+      const cbtView = document.getElementById('view-cbt-embed');
+      if (mainWrapper && cbtView) {
+        Array.from(mainWrapper.children).forEach(el => {
+          if (el.tagName !== 'HEADER' && el.id !== 'view-cbt-embed' && el.tagName !== 'SCRIPT') {
+            el.style.display = 'none';
+          }
+        });
+        cbtView.style.display = 'block';
+      }
+
+      const iframe = document.getElementById('cbtIframe');
+      if (iframe && !iframe.dataset.loaded) {
+        iframe.src = './cbt/?embed=true';
+        iframe.dataset.loaded = 'true';
+      }
+
+      document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.querySelector('.sidebar-link[data-view="cbt-dashboard"]');
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    let currentDmSection = 'guru';
+    let currentDmRows = [];
+    let dmModalInstance = null;
+    let promoteModalInstance = null;
+    let dmSelectedClass = '';
+    let dmSearchQuery = '';
+
+    async function openDataMaster(section = 'guru') {
+      currentDmSection = section;
+      const mainWrapper = document.getElementById('main-wrapper');
+      const dmView = document.getElementById('view-data-master');
+      if (mainWrapper && dmView) {
+        Array.from(mainWrapper.children).forEach(el => {
+          if (el.tagName !== 'HEADER' && el.id !== 'view-data-master' && el.tagName !== 'SCRIPT') {
+            el.style.display = 'none';
+          }
+        });
+        dmView.style.display = 'block';
+      }
+
+      document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.querySelector(`.sidebar-link[data-view="dm-${section}"]`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const titleEl = document.getElementById('dm-title');
+      const subtitleEl = document.getElementById('dm-subtitle');
+      const contentEl = document.querySelector('#dm-content .card-body');
+      const statusEl = document.getElementById('syncMasterStatus');
+      if (statusEl) statusEl.innerHTML = '';
+
+      if (section === 'identitas') {
+        titleEl.textContent = 'Pengaturan Identitas Sekolah';
+        subtitleEl.textContent = 'Satu sumber identitas sekolah untuk MathGrade, CBT Pro, dan seluruh dokumen cetak.';
+        const saved = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
+        contentEl.innerHTML = `
+          <form id="formSchoolIdentity" onsubmit="saveSchoolIdentity(event)" class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Nama Sekolah *</label>
+              <input name="school_name" class="form-control form-control-sm" value="${saved.school_name || ''}" placeholder="Contoh: SMA Negeri 1 Losari" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Tahun Pelajaran *</label>
+              <input name="academic_year" class="form-control form-control-sm" value="${saved.academic_year || '2026/2027'}" required />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Semester *</label>
+              <select name="semester" class="form-select form-select-sm" required>
+                <option value="Ganjil" ${saved.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option>
+                <option value="Genap" ${saved.semester === 'Genap' ? 'selected' : ''}>Genap</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Zona Waktu</label>
+              <select name="timezone" class="form-select form-select-sm">
+                <option value="Asia/Jakarta" ${saved.timezone === 'Asia/Jakarta' ? 'selected' : ''}>WIB (UTC+7)</option>
+                <option value="Asia/Makassar" ${saved.timezone === 'Asia/Makassar' ? 'selected' : ''}>WITA (UTC+8)</option>
+                <option value="Asia/Jayapura" ${saved.timezone === 'Asia/Jayapura' ? 'selected' : ''}>WIT (UTC+9)</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold">Nama Kepala Sekolah *</label>
+              <input name="principal_name" class="form-control form-control-sm" value="${saved.principal_name || ''}" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">NIP Kepala Sekolah</label>
+              <input name="principal_nip" class="form-control form-control-sm" value="${saved.principal_nip || ''}" />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">URL Logo Sekolah</label>
+              <input name="logo_url" class="form-control form-control-sm" value="${saved.logo_url || ''}" placeholder="https://..." />
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold">Alamat Lengkap Sekolah</label>
+              <input name="address" class="form-control form-control-sm" value="${saved.address || ''}" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Kota / Kabupaten (Untuk Tanda Tangan)</label>
+              <input name="city" class="form-control form-control-sm" value="${saved.city || ''}" placeholder="Contoh: Brebes" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold">Kode Pemulihan Admin</label>
+              <input name="recovery_code" class="form-control form-control-sm" value="${saved.recovery_code || ''}" placeholder="Opsional" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Mode Kop Surat Dokumen</label>
+              <select name="letterhead_mode" class="form-select form-select-sm">
+                <option value="standard" ${saved.letterhead_mode !== 'custom' ? 'selected' : ''}>Standar (Logo + Teks Identitas)</option>
+                <option value="custom" ${saved.letterhead_mode === 'custom' ? 'selected' : ''}>Custom (Gambar Kop Surat)</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">URL Gambar Kop Surat Custom (Opsional)</label>
+              <input name="letterhead_url" class="form-control form-control-sm" value="${saved.letterhead_url || ''}" placeholder="https://..." />
+            </div>
+            <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2">
+              <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="btnSaveSchoolId">
+                <i class="bi bi-save me-1"></i> Simpan Identitas Sekolah
+              </button>
+              <span id="schoolIdStatus" class="small text-muted"></span>
+            </div>
+          </form>`;
+        return;
+      }
+
+      if (section === 'sync') {
+        titleEl.textContent = 'Sinkronisasi Data Master ke CBT Pro';
+        subtitleEl.textContent = 'Kirim pembaruan terbaru Kelas, Siswa, Guru, & Mapel ke skema CBT.';
+        contentEl.innerHTML = `
+          <div class="d-flex flex-column gap-2">
+            <p class="small text-muted mb-1">Klik tombol hijau <strong>Sinkronkan Data ke CBT Pro</strong> di kanan atas untuk menjalankan fungsi <code>sync_master_mathgrade_to_cbt()</code>.</p>
+            <p class="small text-muted mb-0">Aturan akun siswa: <strong>Username = NIS</strong>, <strong>Password = NISN</strong> (fallback ke NIS jika NISN kosong).</p>
+          </div>`;
+        return;
+      }
+
+      contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data dari Supabase...</div>`;
+
+      const client = getSupa();
+      if (!client) {
+        contentEl.innerHTML = `<div class="alert alert-warning small mb-0"><strong>Koneksi Supabase belum terdeteksi.</strong></div>`;
+        return;
+      }
+
+      try {
+        if (section === 'guru') {
+          titleEl.textContent = 'Data Master: Guru';
+          subtitleEl.textContent = 'Kelola NIP dan nama lengkap guru pengampu (public.master_teachers).';
+          const { data, error } = await client.from('master_teachers').select('*').order('full_name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'guru', ['No', 'NIP', 'Nama Lengkap'],
+            currentDmRows.map((r, i) => [i + 1, r.nip || '-', r.full_name || '-']));
+        }
+        else if (section === 'siswa') {
+          titleEl.textContent = 'Manajemen Data Siswa';
+          subtitleEl.textContent = 'Kelola peserta secara manual, impor Excel (.xlsx), atau naikkan kelas massal.';
+
+          const { data: clsData } = await client.from('classes').select('*');
+          const classMap = {};
+          (clsData || []).forEach(c => {
+            if (c.id !== undefined) classMap[c.id] = c.name || c.class_name || c.nama || '';
+          });
+
+          const { data, error } = await client.from('students').select('*');
+          if (error) throw error;
+
+          currentDmRows = (data || []).map(r => {
+            const rawClass = r.class_name || r.className || r.kelas || r.class || r.rombel || '';
+            const mappedClass = rawClass || classMap[r.class_id] || classMap[r.classId] || '';
+            return {
+              ...r,
+              nis: r.nis || r.NIS || '',
+              nisn: r.nisn || r.NISN || '',
+              name: r.name || r.nama || r.full_name || '',
+              class_name: mappedClass
+            };
+          });
+          currentDmRows.sort((a, b) => (a.class_name + a.name).localeCompare(b.class_name + b.name));
+          renderSiswaTable(contentEl);
+        }
+        else if (section === 'mapel') {
+          titleEl.textContent = 'Data Master: Mata Pelajaran';
+          subtitleEl.textContent = 'Kelola daftar mata pelajaran (public.master_subjects).';
+          const { data, error } = await client.from('master_subjects').select('*').order('name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'mapel', ['No', 'Kode Mapel', 'Nama Mata Pelajaran'],
+            currentDmRows.map((r, i) => [i + 1, r.code || '-', r.name || '-']));
+        }
+        else if (section === 'kelas') {
+          titleEl.textContent = 'Data Master: Kelas';
+          subtitleEl.textContent = 'Data induk kelas yang disinkronkan ke CBT Pro (public.classes).';
+          const { data, error } = await client.from('classes').select('*').order('name');
+          if (error) throw error;
+          currentDmRows = data || [];
+          renderCrudTable(contentEl, 'kelas', ['No', 'Nama Kelas'],
+            currentDmRows.map((r, i) => [i + 1, r.name || r.class_name || r.nama || '-']));
+        }
+      } catch (err) {
+        contentEl.innerHTML = `<div class="alert alert-danger small mb-0"><i class="bi bi-x-circle me-1"></i> Gagal memuat data: <strong>${err.message}</strong></div>`;
+      }
+    }
+
+    function renderSiswaTable(container) {
+      const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
+      const classOptions = classes.map(c => `<option value="${c}" ${dmSelectedClass === c ? 'selected' : ''}>${c}</option>`).join('');
+
+      container.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+          <button class="btn btn-outline-secondary btn-sm" onclick="downloadTemplateSiswa()">
+            <i class="bi bi-file-earmark-arrow-down me-1"></i> Download Template Excel Siswa
+          </button>
+          <button class="btn btn-success btn-sm" onclick="document.getElementById('dmImportExcelInput').click()">
+            <i class="bi bi-file-earmark-excel me-1"></i> Impor File Excel (.xlsx)
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="openDmModal('siswa', -1)">
+            <i class="bi bi-person-plus-fill me-1"></i> Tambah Siswa
+          </button>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <input type="text" class="form-control form-control-sm" style="max-width:220px;" placeholder="Cari NIS, NISN, atau Nama..."
+            value="${dmSearchQuery}" oninput="dmSearchQuery=this.value; updateSiswaRows();" />
+          <select class="form-select form-select-sm" style="max-width:190px;" onchange="dmSelectedClass=this.value; updateSiswaRows();">
+            <option value="">-- Semua Kelas --</option>
+            ${classOptions}
+          </select>
+          <button class="btn btn-warning btn-sm fw-semibold text-dark" onclick="openPromoteModal()">
+            <i class="bi bi-arrow-up-circle me-1"></i> Naikkan Kelas
+          </button>
+          <button class="btn btn-sm fw-semibold text-white" style="background:#d97706;" onclick="deleteSiswaByClass()">
+            <i class="bi bi-person-dash me-1"></i> Hapus Siswa Kelas Ini
+          </button>
+          <button class="btn btn-danger btn-sm fw-semibold" onclick="deleteAllSiswa()">
+            <i class="bi bi-trash me-1"></i> Hapus Semua Siswa
+          </button>
+        </div>
+
+        <div class="table-responsive" style="max-height: 58vh; overflow-y: auto;">
+          <table class="table table-hover align-middle mb-0" id="dmSiswaTable">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>NIS</th>
+                <th>NISN</th>
+                <th>Nama Lengkap Siswa</th>
+                <th>Kelas</th>
+                <th class="text-end" style="width:110px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dmSiswaTbody"></tbody>
+          </table>
+        </div>
+        <div class="text-muted small mt-2" id="dmSiswaCount"></div>`;
+
+      updateSiswaRows();
+    }
+
+    function updateSiswaRows() {
+      const tbody = document.getElementById('dmSiswaTbody');
+      const countEl = document.getElementById('dmSiswaCount');
+      if (!tbody) return;
+      const q = (dmSearchQuery || '').toLowerCase();
+
+      const filtered = currentDmRows
+        .map((r, idx) => ({ r, idx }))
+        .filter(({ r }) => {
+          const matchClass = !dmSelectedClass || r.class_name === dmSelectedClass;
+          const matchText = !q ||
+            (r.nis || '').toLowerCase().includes(q) ||
+            (r.nisn || '').toLowerCase().includes(q) ||
+            (r.name || '').toLowerCase().includes(q);
+          return matchClass && matchText;
+        });
+
+      tbody.innerHTML = filtered.length
+        ? filtered.map(({ r, idx }) => `
+            <tr>
+              <td class="fw-bold">${r.nis || '-'}</td>
+              <td>${r.nisn || '-'}</td>
+              <td>${r.name || '-'}</td>
+              <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">${r.class_name || '-'}</span></td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" title="Edit" onclick="openDmModal('siswa', ${idx})">
+                  <i class="bi bi-pencil-fill"></i>
+                </button>
+                <button class="btn btn-sm btn-danger py-0 px-2" title="Hapus" onclick="deleteDmRow('siswa', ${idx})">
+                  <i class="bi bi-trash-fill"></i>
+                </button>
+              </td>
+            </tr>`).join('')
+        : `<tr><td colspan="5" class="text-center text-muted py-4">Tidak ada data siswa yang cocok.</td></tr>`;
+
+      if (countEl) countEl.innerHTML = `Menampilkan <strong>${filtered.length}</strong> dari <strong>${currentDmRows.length}</strong> siswa`;
+    }
+
+    function downloadTemplateSiswa() {
+      const ws = XLSX.utils.json_to_sheet([
+        { NIS: '2627.10.001', NISN: '0123456789', 'Nama Lengkap Siswa': 'CONTOH NAMA SISWA', Kelas: 'X K' }
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Template_Siswa');
+      XLSX.writeFile(wb, 'Template_Data_Siswa.xlsx');
+    }
+
+    async function handleImportSiswaExcel(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf);
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        const payload = rows.map(r => ({
+          nis: String(r.NIS || r.nis || '').trim(),
+          nisn: String(r.NISN || r.nisn || '').trim(),
+          name: String(r['Nama Lengkap Siswa'] || r.Nama || r.name || '').trim(),
+          class_name: String(r.Kelas || r.class_name || '').trim()
+        })).filter(r => r.nis && r.name);
+
+        if (!payload.length) return alert('File Excel kosong atau format kolom tidak sesuai template.');
+        const { error } = await client.from('students').insert(payload);
+        if (error) throw error;
+        alert(`Berhasil mengimpor ${payload.length} siswa.`);
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal impor Excel: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    function openPromoteModal() {
+      const classes = [...new Set(currentDmRows.map(r => r.class_name).filter(Boolean))].sort();
+      if (!classes.length) return alert('Belum ada data kelas siswa.');
+      document.getElementById('promoFromClass').innerHTML = classes.map(c =>
+        `<option value="${c}" ${dmSelectedClass === c ? 'selected' : ''}>${c}</option>`).join('');
+      document.getElementById('promoToClass').value = '';
+      if (!promoteModalInstance) promoteModalInstance = new bootstrap.Modal(document.getElementById('promoteModal'));
+      promoteModalInstance.show();
+    }
+
+    async function submitPromoteClass(e) {
+      e.preventDefault();
+      const fromClass = document.getElementById('promoFromClass').value;
+      const toClass = document.getElementById('promoToClass').value.trim();
+      if (!fromClass || !toClass || fromClass === toClass) return alert('Kelas tujuan harus berbeda dari kelas asal.');
+      if (!confirm(`Pindahkan seluruh siswa dari kelas "${fromClass}" ke "${toClass}"?`)) return;
+
+      const client = getSupa();
+      const btn = document.getElementById('btnSubmitPromote');
+      btn.disabled = true;
+      try {
+        const { error } = await client.from('students').update({ class_name: toClass }).eq('class_name', fromClass);
+        if (error) throw error;
+        promoteModalInstance.hide();
+        dmSelectedClass = toClass;
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menaikkan kelas: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteSiswaByClass() {
+      if (!dmSelectedClass) return alert('Pilih kelas terlebih dahulu pada dropdown filter kelas.');
+      if (!confirm(`Yakin ingin menghapus SEMUA siswa di kelas "${dmSelectedClass}"?`)) return;
+      const client = getSupa();
+      try {
+        const { error } = await client.from('students').delete().eq('class_name', dmSelectedClass);
+        if (error) throw error;
+        dmSelectedClass = '';
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menghapus siswa kelas ini: ' + err.message);
+      }
+    }
+
+    async function deleteAllSiswa() {
+      if (!confirm('PERINGATAN: Yakin ingin menghapus SELURUH data siswa?')) return;
+      const client = getSupa();
+      try {
+        const { error } = await client.from('students').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        if (error) throw error;
+        dmSelectedClass = '';
+        openDataMaster('siswa');
+      } catch (err) {
+        alert('Gagal menghapus semua siswa: ' + err.message);
+      }
+    }
+
+    function renderCrudTable(container, section, headers, rows) {
+      const thead = headers.map(h => `<th>${h}</th>`).join('') + `<th class="text-end" style="width:120px;">Aksi</th>`;
+      const tbody = rows.length
+        ? rows.map((r, idx) => `
+            <tr>
+              ${r.map(c => `<td>${c}</td>`).join('')}
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="Edit" onclick="openDmModal('${section}', ${idx})">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus" onclick="deleteDmRow('${section}', ${idx})">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </td>
+            </tr>`).join('')
+        : `<tr><td colspan="${headers.length + 1}" class="text-center text-muted py-4">Belum ada data tersimpan. Klik <strong>+ Tambah Data</strong> untuk mulai menambahkan.</td></tr>`;
+
+      container.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div class="input-group input-group-sm" style="max-width: 280px;">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" placeholder="Cari data..." oninput="filterDmTable(this.value)" />
+          </div>
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" onclick="openDataMaster('${section}')">
+              <i class="bi bi-arrow-clockwise me-1"></i> Muat Ulang
+            </button>
+            <button class="btn btn-primary btn-sm" onclick="openDmModal('${section}', -1)">
+              <i class="bi bi-plus-lg me-1"></i> Tambah Data
+            </button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 58vh; overflow-y: auto;">
+          <table class="table table-hover table-sm align-middle mb-0" id="dmTable">
+            <thead class="table-light sticky-top"><tr>${thead}</tr></thead>
+            <tbody>${tbody}</tbody>
+          </table>
+        </div>
+        <div class="text-muted small mt-2">Total: <strong>${rows.length}</strong> data</div>`;
+    }
+
+    function filterDmTable(q) {
+      const term = (q || '').toLowerCase();
+      document.querySelectorAll('#dmTable tbody tr').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+      });
+    }
+
+    function openDmModal(section, idx) {
+      const isEdit = idx >= 0;
+      const row = isEdit ? currentDmRows[idx] : {};
+      document.getElementById('dmModalTitle').textContent = (isEdit ? 'Edit ' : 'Tambah ') + section.toUpperCase();
+      const body = document.getElementById('dmModalBody');
+      body.dataset.section = section;
+      body.dataset.idx = idx;
+
+      if (section === 'guru') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">NIP</label>
+            <input name="nip" class="form-control form-control-sm" value="${row.nip || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label>
+            <input name="full_name" class="form-control form-control-sm" value="${row.full_name || ''}" required /></div>`;
+      } else if (section === 'siswa') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">NIS</label>
+            <input name="nis" class="form-control form-control-sm" value="${row.nis || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">NISN</label>
+            <input name="nisn" class="form-control form-control-sm" value="${row.nisn || ''}" /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap Siswa</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kelas</label>
+            <input name="class_name" class="form-control form-control-sm" value="${row.class_name || ''}" required /></div>`;
+      } else if (section === 'mapel') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">Kode Mapel</label>
+            <input name="code" class="form-control form-control-sm" value="${row.code || ''}" required /></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Mata Pelajaran</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || ''}" required /></div>`;
+      } else if (section === 'kelas') {
+        body.innerHTML = `
+          <div class="mb-2"><label class="form-label small fw-semibold">Nama Kelas</label>
+            <input name="name" class="form-control form-control-sm" value="${row.name || row.class_name || ''}" required /></div>`;
+      }
+
+      if (!dmModalInstance) dmModalInstance = new bootstrap.Modal(document.getElementById('dmModal'));
+      dmModalInstance.show();
+    }
+
+    async function submitDmForm(e) {
+      e.preventDefault();
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      const body = document.getElementById('dmModalBody');
+      const section = body.dataset.section;
+      const idx = parseInt(body.dataset.idx, 10);
+      const isEdit = idx >= 0;
+      const oldRow = isEdit ? currentDmRows[idx] : null;
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+
+      const btn = document.getElementById('dmBtnSave');
+      btn.disabled = true;
+      try {
+        let res;
+        if (section === 'guru') {
+          const tbl = client.from('master_teachers');
+          res = isEdit ? await tbl.update({ nip: payload.nip, full_name: payload.full_name }).eq('id', oldRow.id)
+                       : await tbl.insert({ nip: payload.nip, full_name: payload.full_name });
+        } else if (section === 'siswa') {
+          const tbl = client.from('students');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        } else if (section === 'mapel') {
+          const tbl = client.from('master_subjects');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        } else if (section === 'kelas') {
+          const tbl = client.from('classes');
+          res = isEdit ? await tbl.update(payload).eq('id', oldRow.id) : await tbl.insert(payload);
+        }
+        if (res.error) throw res.error;
+        dmModalInstance.hide();
+        openDataMaster(section);
+      } catch (err) {
+        alert('Gagal menyimpan: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteDmRow(section, idx) {
+      const row = currentDmRows[idx];
+      if (!row || !confirm('Yakin ingin menghapus data ini?')) return;
+      const client = getSupa();
+      if (!client) return alert('Koneksi Supabase belum terdeteksi.');
+
+      try {
+        let res;
+        if (section === 'guru') res = await client.from('master_teachers').delete().eq('id', row.id);
+        else if (section === 'siswa') res = await client.from('students').delete().eq('id', row.id);
+        else if (section === 'mapel') res = await client.from('master_subjects').delete().eq('id', row.id);
+        else if (section === 'kelas') res = await client.from('classes').delete().eq('id', row.id);
+        if (res.error) throw res.error;
+        openDataMaster(section);
+      } catch (err) {
+        alert('Gagal menghapus: ' + err.message);
+      }
+    }
+
+    function applySchoolIdentityToUI(data) {
+      if (!data) return;
+      const topSchool = document.getElementById('topbar-school');
+      const topSubtitle = document.getElementById('topbar-subtitle');
+      const footerInfo = document.getElementById('footer-school-info');
+      if (topSchool && data.school_name) topSchool.textContent = data.school_name;
+      if (topSubtitle && (data.semester || data.academic_year)) {
+        topSubtitle.textContent = `Semester ${data.semester || 'Ganjil'} • Tahun Ajaran ${data.academic_year || '2026/2027'}`;
+      }
+      if (footerInfo && data.school_name) {
+        footerInfo.textContent = `${data.school_name} — Sistem Informasi Nilai & CBT`;
+      }
+      const iframe = document.getElementById('cbtIframe');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'CBT_SYNC_IDENTITY', payload: data }, '*');
+      }
+    }
+
+    async function saveSchoolIdentity(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveSchoolId');
+      const status = document.getElementById('schoolIdStatus');
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      payload.updated_at = new Date().toISOString();
+
+      btn.disabled = true;
+      status.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Menyimpan...';
+
+      localStorage.setItem('SCHOOL_IDENTITY', JSON.stringify(payload));
+      applySchoolIdentityToUI(payload);
+
+      try {
+        const client = getSupa();
+        if (client) {
+          const { error } = await client.from('school_identity').upsert({ id: 1, ...payload });
+          if (error) throw error;
+          status.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Tersimpan & tersinkron ke semua komponen!</span>';
+        } else {
+          status.innerHTML = '<span class="text-warning fw-semibold"><i class="bi bi-info-circle me-1"></i>Tersimpan lokal (Supabase belum aktif).</span>';
+        }
+      } catch (err) {
+        status.innerHTML = `<span class="text-warning fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>Tersimpan lokal. Info DB: ${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const local = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || 'null');
+        if (local) applySchoolIdentityToUI(local);
+        const client = getSupa();
+        if (client) {
+          const { data } = await client.from('school_identity').select('*').eq('id', 1).maybeSingle();
+          if (data) {
+            localStorage.setItem('SCHOOL_IDENTITY', JSON.stringify(data));
+            applySchoolIdentityToUI(data);
+          }
+        }
+      } catch (_) {}
+    });
+
+    async function sinkronDataMasterKeCbt() {
+      const btn = document.getElementById('btnSyncMaster');
+      const status = document.getElementById('syncMasterStatus');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyinkronkan...';
+      status.innerHTML = '';
+
+      try {
+        const client = getSupa();
+        if (!client) throw new Error('Koneksi Supabase belum terdeteksi.');
+        const { data, error } = await client.rpc('sync_master_mathgrade_to_cbt');
+        if (error) throw error;
+        status.innerHTML = `<div class="alert alert-success py-2 small mb-0"><i class="bi bi-check-circle me-1"></i> ${data?.message || 'Sinkronisasi Data Master berhasil!'}</div>`;
+      } catch (err) {
+        status.innerHTML = `<div class="alert alert-danger py-2 small mb-0"><i class="bi bi-exclamation-triangle me-1"></i> Gagal sinkronisasi: ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Sinkronkan Data ke CBT Pro';
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sidebar-link[data-view]');
+      if (!btn) return;
+      const view = btn.dataset.view;
+      const isCustomView = view.startsWith('cbt-') || view.startsWith('dm-') || view.startsWith('edu-') || view === 'guru-profile';
+      if (!isCustomView) {
+        const cbtView = document.getElementById('view-cbt-embed');
+        const dmView = document.getElementById('view-data-master');
+        const eduView = document.getElementById('view-edu-module');
+        const gpView = document.getElementById('view-guru-profile');
+        if (cbtView) cbtView.style.display = 'none';
+        if (dmView) dmView.style.display = 'none';
+        if (eduView) eduView.style.display = 'none';
+        if (gpView) gpView.style.display = 'none';
+
+        const mainWrapper = document.getElementById('main-wrapper');
+        if (mainWrapper) {
+          Array.from(mainWrapper.children).forEach(el => {
+            if (el.tagName !== 'HEADER' && !['view-cbt-embed','view-data-master','view-edu-module','view-guru-profile'].includes(el.id) && el.tagName !== 'SCRIPT') {
+              el.style.display = '';
+            }
+          });
+        }
+      }
+    });
+  </script>
   <script>
     // =========================================================================
-    // KONFIGURASI SUPABASE (Ganti dengan URL & Anon Key proyek Anda jika ada)
+    // SISTEM AUTENTIKASI GERBANG (AUTO-DETECT ROLE) & PROFIL/MAPEL GURU
     // =========================================================================
-    const DEFAULT_SUPA_URL = "";
-    const DEFAULT_SUPA_KEY = "";
+    let changePassModalInst = null;
 
-    let supaClient = null;
-    function getSupa() {
-      if (supaClient) return supaClient;
-      const cfg = JSON.parse(localStorage.getItem('EDU_SUPA_CFG') || '{}');
-      const url = cfg.url || DEFAULT_SUPA_URL;
-      const key = cfg.key || DEFAULT_SUPA_KEY;
-      if (url && key && window.supabase) {
-        supaClient = window.supabase.createClient(url, key);
-        const badge = document.getElementById('supa-status-badge');
-        if (badge) { badge.textContent = 'Supabase Terhubung'; badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle'; }
+    function toggleGatePassword() {
+      const inp = document.getElementById('loginPassword');
+      const icon = document.getElementById('gateEyeIcon');
+      if (!inp) return;
+      const isPass = inp.type === 'password';
+      inp.type = isPass ? 'text' : 'password';
+      if (icon) {
+        icon.classList.toggle('bi-eye', !isPass);
+        icon.classList.toggle('bi-eye-slash', isPass);
       }
-      return supaClient;
     }
 
     function getAuthSession() {
-      return JSON.parse(localStorage.getItem('AUTH_SESSION') || '{"username":"guru"}');
+      try { return JSON.parse(localStorage.getItem('MATHGRADE_SESSION') || 'null'); }
+      catch (_) { return null; }
     }
 
+    function getTeacherCustomPasswords() {
+      try { return JSON.parse(localStorage.getItem('TEACHER_CUSTOM_PASSWORDS') || '{}'); }
+      catch (_) { return {}; }
+    }
+
+    function getTeacherSubjectsMap() {
+      try { return JSON.parse(localStorage.getItem('TEACHER_SUBJECTS_MAP') || '{}'); }
+      catch (_) { return {}; }
+    }
+
+    function applyUserRole(role, userInfo = null) {
+      if (!userInfo) {
+        document.body.classList.add('auth-locked');
+        document.body.classList.remove('role-admin', 'role-guru', 'role-siswa', 'teacher-mode');
+        return;
+      }
+
+      const validRole = ['admin', 'guru', 'siswa'].includes(role) ? role : 'siswa';
+      document.body.classList.remove('auth-locked', 'role-admin', 'role-guru', 'role-siswa');
+      document.body.classList.add('role-' + validRole);
+      if (validRole === 'admin' || validRole === 'guru') {
+        document.body.classList.add('teacher-mode');
+      } else {
+        document.body.classList.remove('teacher-mode');
+      }
+      localStorage.setItem('MATHGRADE_ROLE', validRole);
+
+      const infoEl = document.getElementById('active-user-info');
+      const roleLabel = validRole.toUpperCase();
+      if (infoEl) {
+        const displayName = userInfo.name || roleLabel;
+        infoEl.innerHTML = `<i class="bi bi-person-circle me-1 text-info"></i><span class="badge bg-primary me-1">${roleLabel}</span>${displayName}`;
+      }
+
+      if (validRole === 'guru') {
+        openGuruProfile();
+      } else if (validRole === 'siswa') {
+        if (typeof navigateTo === 'function') navigateTo('student-portal');
+      }
+    }
+
+    function showGateError(msg) {
+      const errEl = document.getElementById('loginErrorMsg');
+      if (!errEl) return;
+      const span = errEl.querySelector('span');
+      if (span) span.textContent = msg;
+      else errEl.textContent = msg;
+      errEl.classList.remove('d-none');
+    }
+
+    async function submitUnifiedLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value.trim();
+      const errEl = document.getElementById('loginErrorMsg');
+      const btn = document.getElementById('btnLoginSubmit');
+
+      if (errEl) errEl.classList.add('d-none');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Memverifikasi...';
+
+      try {
+        if (username.toLowerCase() === 'admin') {
+          if (password === 'admin123') {
+            const session = { role: 'admin', username: 'admin', name: 'Administrator' };
+            localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+            applyUserRole('admin', session);
+            return;
+          }
+          throw new Error('Password Admin salah.');
+        }
+
+        const client = getSupa();
+        if (!client) throw new Error('Koneksi Supabase belum terdeteksi.');
+
+        const { data: teacher, error: tErr } = await client
+          .from('master_teachers')
+          .select('*')
+          .eq('nip', username)
+          .maybeSingle();
+
+        if (!tErr && teacher) {
+          const localMap = getTeacherCustomPasswords();
+          const savedPass = teacher.password || localMap[username] || '123456';
+          if (password !== savedPass) {
+            throw new Error('Password Guru salah.');
+          }
+          const session = {
+            role: 'guru',
+            username: teacher.nip,
+            name: teacher.full_name || teacher.nip,
+            teacherId: teacher.id
+          };
+          localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+          applyUserRole('guru', session);
+
+          if (savedPass === '123456') {
+            if (!changePassModalInst) {
+              changePassModalInst = new bootstrap.Modal(document.getElementById('changePassModal'));
+            }
+            document.getElementById('newTeacherPass').value = '';
+            document.getElementById('confirmTeacherPass').value = '';
+            document.getElementById('changePassErr').classList.add('d-none');
+            changePassModalInst.show();
+          }
+          return;
+        }
+
+        const { data: student, error: sErr } = await client
+          .from('students')
+          .select('*')
+          .eq('nis', username)
+          .maybeSingle();
+
+        if (!sErr && student) {
+          const validNisn = String(student.nisn || student.NISN || '').trim();
+          if (!validNisn || password !== validNisn) {
+            throw new Error('Password (NISN) tidak sesuai dengan NIS tersebut.');
+          }
+          const session = {
+            role: 'siswa',
+            username: student.nis,
+            name: student.name || student.nama || student.nis,
+            studentId: student.id
+          };
+          localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+          applyUserRole('siswa', session);
+          return;
+        }
+
+        throw new Error('Akun tidak ditemukan. Periksa kembali Username / NIP / NIS Anda.');
+      } catch (err) {
+        showGateError(err.message || 'Gagal login.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> Masuk ke Portal';
+      }
+    }
+
+    async function submitChangeTeacherPass(e) {
+      e.preventDefault();
+      const newPass = document.getElementById('newTeacherPass').value.trim();
+      const confirmPass = document.getElementById('confirmTeacherPass').value.trim();
+      const errEl = document.getElementById('changePassErr');
+      const btn = document.getElementById('btnSaveNewPass');
+      errEl.classList.add('d-none');
+
+      if (newPass.length < 6) {
+        errEl.textContent = 'Password minimal 6 karakter.';
+        errEl.classList.remove('d-none');
+        return;
+      }
+      if (newPass === '123456') {
+        errEl.textContent = 'Password baru tidak boleh sama dengan password default (123456).';
+        errEl.classList.remove('d-none');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        errEl.textContent = 'Konfirmasi password tidak cocok.';
+        errEl.classList.remove('d-none');
+        return;
+      }
+
+      const session = getAuthSession();
+      if (!session || session.role !== 'guru') return;
+
+      btn.disabled = true;
+      try {
+        const localMap = getTeacherCustomPasswords();
+        localMap[session.username] = newPass;
+        localStorage.setItem('TEACHER_CUSTOM_PASSWORDS', JSON.stringify(localMap));
+
+        const client = getSupa();
+        if (client && session.teacherId) {
+          await client.from('master_teachers').update({ password: newPass }).eq('id', session.teacherId);
+        }
+        if (changePassModalInst) changePassModalInst.hide();
+        alert('Password baru berhasil disimpan!');
+      } catch (_) {
+        if (changePassModalInst) changePassModalInst.hide();
+        alert('Password baru berhasil disimpan secara lokal.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    let cachedGuruSubjects = [];
+
+    async function openGuruProfile() {
+      const session = getAuthSession();
+      if (!session || session.role !== 'guru') return;
+
+      const mainWrapper = document.getElementById('main-wrapper');
+      const gpView = document.getElementById('view-guru-profile');
+      if (mainWrapper && gpView) {
+        Array.from(mainWrapper.children).forEach(el => {
+          if (el.tagName !== 'HEADER' && el.id !== 'view-guru-profile' && el.tagName !== 'SCRIPT') {
+            el.style.display = 'none';
+          }
+        });
+        gpView.style.display = 'block';
+      }
+
+      document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.querySelector('.sidebar-link[data-view="guru-profile"]');
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const container = document.getElementById('guru-profile-content');
+      container.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data profil guru...</div>`;
+
+      const client = getSupa();
+      let teacher = { id: session.teacherId, nip: session.username, full_name: session.name };
+      let allSubjects = [];
+
+      try {
+        if (client) {
+          const { data: tData } = await client.from('master_teachers').select('*').eq('nip', session.username).maybeSingle();
+          if (tData) teacher = tData;
+          const { data: mData } = await client.from('master_subjects').select('*').order('name');
+          allSubjects = mData || [];
+        }
+      } catch (_) {}
+
+      const localSubjMap = getTeacherSubjectsMap();
+      let assigned = [];
+      if (Array.isArray(teacher.subjects)) assigned = teacher.subjects;
+      else if (typeof teacher.subjects === 'string' && teacher.subjects.trim()) {
+        assigned = teacher.subjects.split(',').map(s => s.trim()).filter(Boolean);
+      } else if (Array.isArray(localSubjMap[session.username])) {
+        assigned = localSubjMap[session.username];
+      }
+      cachedGuruSubjects = assigned;
+
+      const optionsHtml = allSubjects.length
+        ? allSubjects.map(s => `<option value="${s.name}">${s.code ? s.code + ' - ' : ''}${s.name}</option>`).join('')
+        : `<option value="">-- Ketik manual nama mapel di bawah --</option>`;
+
+      container.innerHTML = `
+        <div class="row g-3">
+          <div class="col-lg-5">
+            <div class="card card-modern h-100">
+              <div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="bi bi-person-badge me-2 text-primary"></i>Data Diri Guru</h6>
+                <form onsubmit="saveGuruSelfProfile(event)">
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">NIP</label>
+                    <input type="text" class="form-control form-control-sm bg-light" value="${teacher.nip || ''}" readonly />
+                    <div class="form-text">NIP merupakan ID login dan tidak dapat diubah sendiri.</div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-semibold">Nama Lengkap Guru *</label>
+                    <input type="text" id="gpFullName" class="form-control form-control-sm" value="${teacher.full_name || ''}" required />
+                  </div>
+                  <button type="submit" id="btnSaveGpName" class="btn btn-primary btn-sm fw-semibold">
+                    <i class="bi bi-save me-1"></i> Simpan Perubahan Profil
+                  </button>
+                  <div id="gpNameStatus" class="small mt-2"></div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-lg-7">
+            <div class="card card-modern h-100">
+              <div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="bi bi-book-half me-2 text-success"></i>Mata Pelajaran yang Diampu</h6>
+                <p class="small text-muted mb-3">Daftar mapel ini digunakan sebagai acuan saat penginputan nilai dan pengelolaan kelas sesuai kewenangan Anda.</p>
+
+                <div class="row g-2 mb-3">
+                  <div class="col-sm-6">
+                    <select id="gpSelectSubject" class="form-select form-select-sm">
+                      <option value="">-- Pilih dari Data Mapel --</option>
+                      ${optionsHtml}
+                    </select>
+                  </div>
+                  <div class="col-sm-4">
+                    <input type="text" id="gpCustomSubject" class="form-control form-control-sm" placeholder="Atau ketik mapel baru..." />
+                  </div>
+                  <div class="col-sm-2">
+                    <button type="button" class="btn btn-success btn-sm w-100 fw-semibold" onclick="addGuruSubject()">
+                      <i class="bi bi-plus-lg"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="gpSubjectList" class="d-flex flex-wrap gap-2 mb-3"></div>
+                <div id="gpSubjStatus" class="small"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      renderGuruSubjectBadges();
+    }
+
+    function renderGuruSubjectBadges() {
+      const box = document.getElementById('gpSubjectList');
+      if (!box) return;
+      if (!cachedGuruSubjects.length) {
+        box.innerHTML = `<div class="text-muted small fst-italic">Belum ada mata pelajaran yang ditambahkan.</div>`;
+        return;
+      }
+      box.innerHTML = cachedGuruSubjects.map((s, i) => `
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-2 d-inline-flex align-items-center gap-2 fs-6 fw-normal">
+          <span class="small fw-semibold">${s}</span>
+          <button type="button" class="btn-close btn-close-sm" style="font-size:0.65rem;" title="Hapus mapel" onclick="removeGuruSubject(${i})"></button>
+        </span>
+      `).join('');
+    }
+
+    async function persistGuruSubjects() {
+      const session = getAuthSession();
+      if (!session || session.role !== 'guru') return;
+      const statusEl = document.getElementById('gpSubjStatus');
+
+      const map = getTeacherSubjectsMap();
+      map[session.username] = cachedGuruSubjects;
+      localStorage.setItem('TEACHER_SUBJECTS_MAP', JSON.stringify(map));
+
+      session.subjects = cachedGuruSubjects;
+      localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+
+      try {
+        const client = getSupa();
+        if (client && session.teacherId) {
+          const { error } = await client
+            .from('master_teachers')
+            .update({ subjects: cachedGuruSubjects.join(', ') })
+            .eq('id', session.teacherId);
+          if (error) throw error;
+        }
+        if (statusEl) statusEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Daftar mapel tersimpan & siap digunakan untuk input nilai.</span>';
+      } catch (_) {
+        if (statusEl) statusEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Daftar mapel tersimpan di sesi aktif.</span>';
+      }
+    }
+
+    function addGuruSubject() {
+      const sel = document.getElementById('gpSelectSubject');
+      const custom = document.getElementById('gpCustomSubject');
+      const val = (custom?.value || sel?.value || '').trim();
+      if (!val) return;
+      if (!cachedGuruSubjects.includes(val)) {
+        cachedGuruSubjects.push(val);
+        renderGuruSubjectBadges();
+        persistGuruSubjects();
+      }
+      if (custom) custom.value = '';
+      if (sel) sel.value = '';
+    }
+
+    function removeGuruSubject(idx) {
+      cachedGuruSubjects.splice(idx, 1);
+      renderGuruSubjectBadges();
+      persistGuruSubjects();
+    }
+
+    async function saveGuruSelfProfile(e) {
+      e.preventDefault();
+      const session = getAuthSession();
+      if (!session || session.role !== 'guru') return;
+      const newName = document.getElementById('gpFullName').value.trim();
+      const btn = document.getElementById('btnSaveGpName');
+      const statusEl = document.getElementById('gpNameStatus');
+      if (!newName) return;
+
+      btn.disabled = true;
+      statusEl.innerHTML = '';
+      try {
+        const client = getSupa();
+        if (client && session.teacherId) {
+          const { error } = await client.from('master_teachers').update({ full_name: newName }).eq('id', session.teacherId);
+          if (error) throw error;
+        }
+        session.name = newName;
+        localStorage.setItem('MATHGRADE_SESSION', JSON.stringify(session));
+        applyUserRole('guru', session);
+        statusEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Profil berhasil diperbarui.</span>';
+      } catch (err) {
+        statusEl.innerHTML = `<span class="text-danger"><i class="bi bi-x-circle me-1"></i>${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.sidebar-link[data-view]');
+      if (!btn) return;
+      const view = btn.dataset.view;
+      if (view !== 'guru-profile') {
+        const gpView = document.getElementById('view-guru-profile');
+        if (gpView) gpView.style.display = 'none';
+      }
+    });
+
+    function logoutUnified() {
+      localStorage.removeItem('MATHGRADE_SESSION');
+      localStorage.removeItem('MATHGRADE_ROLE');
+      document.getElementById('loginUsername').value = '';
+      document.getElementById('loginPassword').value = '';
+      const errEl = document.getElementById('loginErrorMsg');
+      if (errEl) errEl.classList.add('d-none');
+      applyUserRole('siswa', null);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const school = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || 'null');
+        if (school && school.school_name) {
+          const gateTitle = document.getElementById('gate-title');
+          if (gateTitle) gateTitle.textContent = school.school_name;
+        }
+      } catch (_) {}
+
+      const session = getAuthSession();
+      if (session && session.role) {
+        applyUserRole(session.role, session);
+      } else {
+        applyUserRole('siswa', null);
+      }
+    });
+  </script>
+  <script>
     // =========================================================================
-    // MODUL EDUSPACE
+    // MODUL EDUSPACE: ABSENSI, NILAI, JURNAL, & DOKUMENTASI FOTO
     // =========================================================================
     let eduStudentsCache = [];
     let eduClassesCache = [];
@@ -421,22 +1941,22 @@
     }
 
     async function ensureEduMasterStudents() {
-      let list = getEduLocal('STUDENTS', []);
       const client = getSupa();
-      if (client) {
-        try {
-          const { data: sData, error } = await client.from('students').select('*');
-          if (!error && Array.isArray(sData) && sData.length) {
-            list = sData.map(r => ({
-              nis: String(r.nis || r.NIS || '').trim(),
-              name: String(r.name || r.nama || r.full_name || '').trim(),
-              class_name: String(r.class_name || r.className || r.kelas || '').trim()
-            }));
-          }
-        } catch (_) {}
-      }
-      eduStudentsCache = list.sort((a, b) => (a.class_name + a.name).localeCompare(b.class_name + b.name));
-      eduClassesCache = [...new Set(eduStudentsCache.map(s => s.class_name).filter(Boolean))].sort();
+      if (!client) return;
+      try {
+        const { data: clsData } = await client.from('classes').select('*');
+        const classMap = {};
+        (clsData || []).forEach(c => { if (c.id !== undefined) classMap[c.id] = c.name || c.class_name || c.nama || ''; });
+
+        const { data: sData } = await client.from('students').select('*');
+        eduStudentsCache = (sData || []).map(r => ({
+          nis: String(r.nis || r.NIS || '').trim(),
+          name: String(r.name || r.nama || r.full_name || '').trim(),
+          class_name: String(r.class_name || r.className || r.kelas || classMap[r.class_id] || '').trim()
+        })).sort((a, b) => (a.class_name + a.name).localeCompare(b.class_name + b.name));
+
+        eduClassesCache = [...new Set(eduStudentsCache.map(s => s.class_name).filter(Boolean))].sort();
+      } catch (_) {}
     }
 
     function populateEduClassSelect(selectId, includeAll = false) {
@@ -449,10 +1969,20 @@
     }
 
     async function openEduModule(tab = 'absensi') {
+      const mainWrapper = document.getElementById('main-wrapper');
+      const eduView = document.getElementById('view-edu-module');
+      if (mainWrapper && eduView) {
+        Array.from(mainWrapper.children).forEach(el => {
+          if (el.tagName !== 'HEADER' && el.id !== 'view-edu-module' && el.tagName !== 'SCRIPT') {
+            el.style.display = 'none';
+          }
+        });
+        eduView.style.display = 'block';
+      }
+
       document.querySelectorAll('.sidebar-link').forEach(btn => btn.classList.remove('active'));
       const activeBtn = document.querySelector(`.sidebar-link[data-view="edu-${tab}"]`);
       if (activeBtn) activeBtn.classList.add('active');
-      document.getElementById('sidebar').classList.remove('show');
 
       const contentEl = document.querySelector('#edu-content .card-body');
       contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data modul...</div>`;
@@ -463,8 +1993,6 @@
       else if (tab === 'nilai') renderEduNilaiView(contentEl);
       else if (tab === 'jurnal') renderEduJurnalView(contentEl);
       else if (tab === 'foto') renderEduFotoView(contentEl);
-      else if (tab === 'siswa') renderEduSiswaView(contentEl);
-      else if (tab === 'pengaturan') renderEduSettingsView(contentEl);
     }
 
     // ---------- 1. ABSENSI ----------
@@ -521,7 +2049,7 @@
                   <td><span class="badge bg-info text-dark">${r.I}</span></td>
                   <td><span class="badge bg-danger">${r.A}</span></td>
                   <td><span class="badge bg-secondary">${r.D}</span></td>
-                </tr>`).join('') : `<tr><td colspan="9" class="text-muted py-4">Belum ada data siswa/absensi. Silakan tambah siswa di menu <strong>Data Siswa</strong>.</td></tr>`}
+                </tr>`).join('') : `<tr><td colspan="9" class="text-muted py-4">Belum ada data siswa/absensi.</td></tr>`}
             </tbody>
           </table>
         </div>`;
@@ -935,102 +2463,6 @@
       win.document.close();
     }
 
-    // ---------- 5. DATA SISWA (MASTER LOKAL) ----------
-    function renderEduSiswaView(container) {
-      document.getElementById('edu-title').textContent = 'Data Master Siswa';
-      document.getElementById('edu-subtitle').textContent = 'Digunakan sebagai sumber kelas & siswa di semua modul EduSpace';
-      document.getElementById('edu-header-actions').innerHTML = `
-        <button class="btn btn-dark btn-sm fw-semibold" onclick="openEduModalSiswa()">
-          <i class="bi bi-person-plus me-1"></i> Tambah Siswa
-        </button>`;
-
-      container.innerHTML = `
-        <div class="table-responsive" style="max-height:58vh;overflow-y:auto;">
-          <table class="table table-hover table-sm align-middle mb-0">
-            <thead class="table-light sticky-top"><tr><th>No</th><th>NIS</th><th>Nama Siswa</th><th>Kelas</th><th class="text-end">Aksi</th></tr></thead>
-            <tbody>
-              ${eduStudentsCache.length ? eduStudentsCache.map((s, i) => `
-                <tr>
-                  <td>${i + 1}</td><td class="fw-bold">${s.nis}</td><td>${s.name}</td>
-                  <td><span class="badge bg-primary-subtle text-primary">${s.class_name}</span></td>
-                  <td class="text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="deleteEduSiswa('${s.nis}')"><i class="bi bi-trash"></i></button></td>
-                </tr>`).join('') : `<tr><td colspan="5" class="text-center text-muted py-4">Belum ada data siswa. Klik <strong>Tambah Siswa</strong> untuk memulai.</td></tr>`}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
-    function openEduModalSiswa() {
-      document.getElementById('eduSiswaNis').value = '';
-      document.getElementById('eduSiswaNama').value = '';
-      document.getElementById('eduSiswaKelas').value = '';
-      if (!eduModals.siswa) eduModals.siswa = new bootstrap.Modal(document.getElementById('eduModalSiswa'));
-      eduModals.siswa.show();
-    }
-
-    async function saveEduSiswa(e) {
-      e.preventDefault();
-      const item = {
-        nis: document.getElementById('eduSiswaNis').value.trim(),
-        name: document.getElementById('eduSiswaNama').value.trim(),
-        class_name: document.getElementById('eduSiswaKelas').value.trim()
-      };
-      const arr = getEduLocal('STUDENTS', []).filter(x => x.nis !== item.nis);
-      arr.push(item);
-      setEduLocal('STUDENTS', arr);
-      const client = getSupa();
-      if (client) { try { await client.from('students').insert(item); } catch (_) {} }
-      eduModals.siswa.hide();
-      openEduModule('siswa');
-    }
-
-    function deleteEduSiswa(nis) {
-      if (!confirm('Hapus siswa ini?')) return;
-      setEduLocal('STUDENTS', getEduLocal('STUDENTS', []).filter(x => x.nis !== nis));
-      openEduModule('siswa');
-    }
-
-    // ---------- 6. PENGATURAN SUPABASE ----------
-    function renderEduSettingsView(container) {
-      const cfg = JSON.parse(localStorage.getItem('EDU_SUPA_CFG') || '{}');
-      const school = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
-      document.getElementById('edu-title').textContent = 'Pengaturan Sekolah & Supabase';
-      document.getElementById('edu-subtitle').textContent = 'Opsional: hubungkan ke Supabase agar data tersimpan di cloud';
-      document.getElementById('edu-header-actions').innerHTML = '';
-
-      container.innerHTML = `
-        <form onsubmit="saveEduSettings(event)" class="row g-3" style="max-width:600px;">
-          <div class="col-12">
-            <label class="form-label small fw-semibold">Nama Sekolah</label>
-            <input type="text" id="setSchoolName" class="form-control form-control-sm" value="${school.school_name || ''}" placeholder="Contoh: SMAN 1 Nusantara" />
-          </div>
-          <div class="col-12">
-            <label class="form-label small fw-semibold">Supabase URL</label>
-            <input type="url" id="setSupaUrl" class="form-control form-control-sm" value="${cfg.url || ''}" placeholder="https://xxxx.supabase.co" />
-          </div>
-          <div class="col-12">
-            <label class="form-label small fw-semibold">Supabase Anon Key</label>
-            <input type="text" id="setSupaKey" class="form-control form-control-sm" value="${cfg.key || ''}" placeholder="eyJhbGciOi..." />
-          </div>
-          <div class="col-12">
-            <button type="submit" class="btn btn-primary btn-sm fw-semibold">Simpan Pengaturan</button>
-          </div>
-        </form>`;
-    }
-
-    function saveEduSettings(e) {
-      e.preventDefault();
-      const schoolName = document.getElementById('setSchoolName').value.trim();
-      const url = document.getElementById('setSupaUrl').value.trim();
-      const key = document.getElementById('setSupaKey').value.trim();
-      localStorage.setItem('SCHOOL_IDENTITY', JSON.stringify({ school_name: schoolName }));
-      localStorage.setItem('EDU_SUPA_CFG', JSON.stringify({ url, key }));
-      supaClient = null;
-      getSupa();
-      if (schoolName) document.getElementById('header-school-name').textContent = schoolName;
-      alert('Pengaturan berhasil disimpan.');
-    }
-
     // ---------- HELPER ----------
     function filterEduTable(tbodyId, q, kls) {
       const term = (q || '').toLowerCase();
@@ -1053,14 +2485,6 @@
       }
       openEduModule(tab);
     }
-
-    // Inisialisasi saat halaman dimuat
-    window.addEventListener('DOMContentLoaded', () => {
-      const school = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
-      if (school.school_name) document.getElementById('header-school-name').textContent = school.school_name;
-      getSupa();
-      openEduModule('absensi');
-    });
   </script>
 </body>
 </html>
