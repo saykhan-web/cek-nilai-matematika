@@ -58,10 +58,15 @@ function getCurrentPeriodKey() {
   return `${yr}_${sm}`;
 }
 
+// Kunci permanen periode tempat data lama berasal
+const LEGACY_DATA_PERIOD = "2026/2027_Ganjil";
+
 function getStudentPeriodScoresObj(student) {
   if (!student.scores || typeof student.scores !== "object") student.scores = {};
+
+  // Jika data masih format lama (flat, belum ada by_period),
+  // PAKSA masuk ke 2026/2027_Ganjil — JANGAN ke periode yang sedang aktif!
   if (!student.scores.by_period || typeof student.scores.by_period !== "object") {
-    // Migrasi aman data lama (flat) ke periode aktif saat ini
     const legacy = {};
     Object.keys(student.scores).forEach(k => {
       if (k !== "by_period" && k !== "notes_by_period") {
@@ -70,11 +75,11 @@ function getStudentPeriodScoresObj(student) {
       }
     });
     student.scores.by_period = {};
-    const pKey = getCurrentPeriodKey();
     if (Object.keys(legacy).length > 0) {
-      student.scores.by_period[pKey] = legacy;
+      student.scores.by_period[LEGACY_DATA_PERIOD] = legacy;
     }
   }
+
   const pKey = getCurrentPeriodKey();
   if (!student.scores.by_period[pKey] || typeof student.scores.by_period[pKey] !== "object") {
     student.scores.by_period[pKey] = {};
