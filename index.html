@@ -156,10 +156,9 @@
       body.role-guru #main-wrapper,
       body.role-admin #main-wrapper { margin-left: 0 !important; }
     }
-    /* Badge role di sidebar */
     .role-badge-bar { font-size: 0.72rem; letter-spacing: 0.04em; }
 
-    /* Gerbang Login Full-Screen (Tidak Menampilkan Data Sebelum Login) */
+    /* Gerbang Login Full-Screen */
     body.auth-locked #sidebar,
     body.auth-locked #main-wrapper,
     body.auth-locked .sidebar-backdrop {
@@ -210,9 +209,7 @@
       margin-bottom: 0.85rem;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
     }
-    .gate-body {
-      padding: 1.75rem;
-    }
+    .gate-body { padding: 1.75rem; }
     .gate-input-group .input-group-text {
       background: #f8fafc;
       border-right: none;
@@ -243,14 +240,13 @@
       transform: translateY(-1px);
       box-shadow: 0 10px 20px rgba(37, 99, 235, 0.35);
     }
-    /* Menu Profil Guru (khusus role guru) */
     .nav-guru-only { display: none !important; }
     body.role-guru .nav-guru-only { display: flex !important; }
   </style>
 </head>
 <body class="auth-locked">
 
-  <!-- GERBANG LOGIN FULL-SCREEN (AUTO-DETECT ROLE) -->
+  <!-- GERBANG LOGIN FULL-SCREEN -->
   <div id="auth-gate">
     <div class="gate-card">
       <div class="gate-header">
@@ -294,7 +290,6 @@
       </div>
     </div>
   </div>
-
 
   <!-- SIDEBAR -->
   <aside id="sidebar">
@@ -364,7 +359,7 @@
         <button class="sidebar-link nav-guru-only" data-view="guru-profile" onclick="openGuruProfile()">
           <i class="bi bi-person-lines-fill"></i><span>Profil & Mapel Saya</span>
         </button>
-        <!-- MENU EDUSPACE BARU -->
+        <!-- MENU EDUSPACE -->
         <button class="sidebar-link" data-view="edu-absensi" onclick="openEduModule('absensi')">
           <i class="bi bi-calendar-check"></i><span>Input Absen (Edu)</span>
         </button>
@@ -477,7 +472,7 @@
       <div id="syncMasterStatus" class="mt-3"></div>
     </div>
 
-    <!-- Wadah Profil & Mapel Guru (Khusus Guru) -->
+    <!-- Wadah Profil & Mapel Guru -->
     <div id="view-guru-profile" style="display: none; padding: 1.5rem;">
       <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
@@ -488,7 +483,7 @@
       <div id="guru-profile-content"></div>
     </div>
 
-    <!-- Wadah Modul EduSpace (Absensi, Nilai, Jurnal, Foto) -->
+    <!-- Wadah Modul EduSpace -->
     <div id="view-edu-module" style="display: none; padding: 1.5rem;">
       <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
@@ -588,7 +583,6 @@
     </div>
   </div>
 
-  <!-- Input File Excel Tersembunyi untuk Impor Siswa -->
   <input type="file" id="dmImportExcelInput" accept=".xlsx,.xls" style="display:none" onchange="handleImportSiswaExcel(event)" />
 
   <!-- MODAL WAJIB GANTI PASSWORD GURU -->
@@ -1404,15 +1398,23 @@
         if (client) {
           const { error } = await client.from('school_identity').upsert({ id: 1, ...payload });
           if (error) throw error;
-          status.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Tersimpan & tersinkron ke semua komponen!</span>';
+          status.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Tersimpan & seluruh data disesuaikan ke Semester ${payload.semester} (${payload.academic_year})!</span>`;
         } else {
-          status.innerHTML = '<span class="text-warning fw-semibold"><i class="bi bi-info-circle me-1"></i>Tersimpan lokal (Supabase belum aktif).</span>';
+          status.innerHTML = `<span class="text-warning fw-semibold"><i class="bi bi-info-circle me-1"></i>Tersimpan lokal (Semester ${payload.semester}).</span>`;
         }
       } catch (err) {
         status.innerHTML = `<span class="text-warning fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>Tersimpan lokal. Info DB: ${err.message}</span>`;
       } finally {
         btn.disabled = false;
       }
+
+      // Beri tahu seluruh modul (termasuk EduSpace & app.js) bahwa periode semester berubah
+      window.dispatchEvent(new CustomEvent('school-period-changed', {
+        detail: {
+          academic_year: payload.academic_year,
+          semester: payload.semester
+        }
+      }));
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
@@ -1925,19 +1927,45 @@
   </script>
   <script>
     // =========================================================================
-    // MODUL EDUSPACE: ABSENSI, NILAI, JURNAL, & DOKUMENTASI FOTO
+    // MODUL EDUSPACE: ABSENSI, NILAI, JURNAL, & FOTO (TERPISAH PER SEMESTER)
     // =========================================================================
     let eduStudentsCache = [];
     let eduClassesCache = [];
     let eduPhotosCache = [];
     let eduModals = {};
 
-    function getEduLocal(key, def = []) {
-      try { return JSON.parse(localStorage.getItem('EDU_' + key) || JSON.stringify(def)); }
-      catch (_) { return def; }
+    function getActivePeriod() {
+      try {
+        const s = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
+        const academic_year = (s.academic_year || '2026/2027').trim();
+        const semester = (s.semester || 'Ganjil').trim();
+        return { academic_year, semester, key: `${academic_year}_${semester}` };
+      } catch (_) {
+        return { academic_year: '2026/2027', semester: 'Ganjil', key: '2026/2027_Ganjil' };
+      }
     }
+
+    function getEduPeriodKey(baseKey) {
+      const p = getActivePeriod();
+      return `EDU_${baseKey}_${p.academic_year}_${p.semester}`;
+    }
+
+    function getEduLocal(key, def = []) {
+      try {
+        const raw = localStorage.getItem(getEduPeriodKey(key));
+        return raw ? JSON.parse(raw) : def;
+      } catch (_) { return def; }
+    }
+
     function setEduLocal(key, val) {
-      localStorage.setItem('EDU_' + key, JSON.stringify(val));
+      localStorage.setItem(getEduPeriodKey(key), JSON.stringify(val));
+    }
+
+    function periodBadgeHtml() {
+      const p = getActivePeriod();
+      return `<span class="badge bg-dark-subtle text-dark border ms-2" style="font-size:0.7rem;">
+                <i class="bi bi-calendar3 me-1"></i>${p.academic_year} • Semester ${p.semester}
+              </span>`;
     }
 
     async function ensureEduMasterStudents() {
@@ -1946,7 +1974,9 @@
       try {
         const { data: clsData } = await client.from('classes').select('*');
         const classMap = {};
-        (clsData || []).forEach(c => { if (c.id !== undefined) classMap[c.id] = c.name || c.class_name || c.nama || ''; });
+        (clsData || []).forEach(c => {
+          if (c.id !== undefined) classMap[c.id] = c.name || c.class_name || c.nama || '';
+        });
 
         const { data: sData } = await client.from('students').select('*');
         eduStudentsCache = (sData || []).map(r => ({
@@ -1985,7 +2015,7 @@
       if (activeBtn) activeBtn.classList.add('active');
 
       const contentEl = document.querySelector('#edu-content .card-body');
-      contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data modul...</div>`;
+      contentEl.innerHTML = `<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm me-2"></div>Memuat data periode aktif...</div>`;
 
       await ensureEduMasterStudents();
 
@@ -1997,8 +2027,9 @@
 
     // ---------- 1. ABSENSI ----------
     async function renderEduAbsensiView(container) {
-      document.getElementById('edu-title').textContent = 'Rekap & Input Absensi Siswa';
-      document.getElementById('edu-subtitle').textContent = 'Akumulasi kehadiran H (Hadir), S (Sakit), I (Izin), A (Alpa), D (Dispen)';
+      const p = getActivePeriod();
+      document.getElementById('edu-title').innerHTML = `Rekap & Input Absensi Siswa ${periodBadgeHtml()}`;
+      document.getElementById('edu-subtitle').textContent = `Menampilkan khusus data Semester ${p.semester} Tahun Ajaran ${p.academic_year}`;
       document.getElementById('edu-header-actions').innerHTML = `
         <button class="btn btn-primary btn-sm fw-semibold" onclick="openEduModalAbsensi()">
           <i class="bi bi-calendar-check me-1"></i> Input Absensi Harian
@@ -2008,8 +2039,15 @@
       const client = getSupa();
       if (client) {
         try {
-          const { data, error } = await client.from('edu_attendance').select('*');
-          if (!error && Array.isArray(data)) records = data;
+          const { data, error } = await client
+            .from('edu_attendance')
+            .select('*')
+            .eq('academic_year', p.academic_year)
+            .eq('semester', p.semester);
+          if (!error && Array.isArray(data)) {
+            records = data;
+            setEduLocal('ATTENDANCE', records);
+          }
         } catch (_) {}
       }
 
@@ -2049,7 +2087,7 @@
                   <td><span class="badge bg-info text-dark">${r.I}</span></td>
                   <td><span class="badge bg-danger">${r.A}</span></td>
                   <td><span class="badge bg-secondary">${r.D}</span></td>
-                </tr>`).join('') : `<tr><td colspan="9" class="text-muted py-4">Belum ada data siswa/absensi.</td></tr>`}
+                </tr>`).join('') : `<tr><td colspan="9" class="text-muted py-4">Belum ada data absensi untuk Semester ${p.semester} (${p.academic_year}).</td></tr>`}
             </tbody>
           </table>
         </div>`;
@@ -2103,11 +2141,14 @@
     }
 
     async function saveEduAbsenBulk() {
+      const p = getActivePeriod();
       const tgl = document.getElementById('eduAbsenTgl').value;
       const kls = document.getElementById('eduAbsenKelas').value;
       const session = getAuthSession() || {};
       const payload = Array.from(document.querySelectorAll('.edu-absen-row')).map((tr, i) => ({
         date: tgl,
+        academic_year: p.academic_year,
+        semester: p.semester,
         class_name: kls,
         student_nis: tr.dataset.nis,
         student_name: tr.dataset.name,
@@ -2124,8 +2165,9 @@
 
     // ---------- 2. NILAI ----------
     async function renderEduNilaiView(container) {
-      document.getElementById('edu-title').textContent = 'Input & Rekap Nilai (EduSpace)';
-      document.getElementById('edu-subtitle').textContent = 'Kelola kategori penilaian (UH, Tugas, UTS, dll.) dan input nilai per kelas';
+      const p = getActivePeriod();
+      document.getElementById('edu-title').innerHTML = `Input & Rekap Nilai (EduSpace) ${periodBadgeHtml()}`;
+      document.getElementById('edu-subtitle').textContent = `Menampilkan khusus data Semester ${p.semester} Tahun Ajaran ${p.academic_year}`;
       document.getElementById('edu-header-actions').innerHTML = `
         <button class="btn btn-outline-success btn-sm fw-semibold" onclick="openEduModalKategori()">
           <i class="bi bi-tags me-1"></i> Tambah Kategori
@@ -2139,18 +2181,35 @@
       const client = getSupa();
       if (client) {
         try {
-          const { data: cData, error: cErr } = await client.from('edu_grade_categories').select('*').order('name');
-          if (!cErr && Array.isArray(cData)) cats = cData.map(x => x.name);
-          const { data: gData, error: gErr } = await client.from('edu_grades').select('*');
-          if (!gErr && Array.isArray(gData)) grades = gData;
+          const { data: cData, error: cErr } = await client
+            .from('edu_grade_categories')
+            .select('*')
+            .eq('academic_year', p.academic_year)
+            .eq('semester', p.semester)
+            .order('name');
+          if (!cErr && Array.isArray(cData)) {
+            cats = cData.map(x => x.name);
+            setEduLocal('CATEGORIES', cats);
+          }
+
+          const { data: gData, error: gErr } = await client
+            .from('edu_grades')
+            .select('*')
+            .eq('academic_year', p.academic_year)
+            .eq('semester', p.semester);
+          if (!gErr && Array.isArray(gData)) {
+            grades = gData;
+            setEduLocal('GRADES', grades);
+          }
         } catch (_) {}
       }
-      setEduLocal('CATEGORIES', cats);
 
       const map = {};
       eduStudentsCache.forEach(s => { map[s.nis] = { ...s, vals: {} }; });
       grades.forEach(g => {
-        if (!map[g.student_nis]) map[g.student_nis] = { nis: g.student_nis, name: g.student_name || '-', class_name: g.class_name || '-', vals: {} };
+        if (!map[g.student_nis]) {
+          map[g.student_nis] = { nis: g.student_nis, name: g.student_name || '-', class_name: g.class_name || '-', vals: {} };
+        }
         map[g.student_nis].vals[g.category_name] = Number(g.score);
         if (!cats.includes(g.category_name)) cats.push(g.category_name);
       });
@@ -2176,7 +2235,7 @@
             <tbody id="eduNilaiTbody">
               ${rows.length ? rows.map((r, i) => {
                 const nums = cats.map(c => r.vals[c]).filter(v => typeof v === 'number');
-                const avg = nums.length ? (nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1) : '-';
+                const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1) : '-';
                 return `<tr>
                   <td class="text-start">${i + 1}</td>
                   <td class="text-start fw-bold">${r.nis}</td>
@@ -2185,7 +2244,7 @@
                   ${cats.length ? cats.map(c => `<td>${r.vals[c] !== undefined ? r.vals[c] : '-'}</td>`).join('') : '<td>-</td>'}
                   <td class="fw-bold text-success">${avg}</td>
                 </tr>`;
-              }).join('') : `<tr><td colspan="${5 + (cats.length || 1)}" class="text-muted py-4">Belum ada data nilai.</td></tr>`}
+              }).join('') : `<tr><td colspan="${5 + (cats.length || 1)}" class="text-muted py-4">Belum ada data nilai untuk Semester ${p.semester} (${p.academic_year}).</td></tr>`}
             </tbody>
           </table>
         </div>`;
@@ -2198,13 +2257,22 @@
     }
 
     async function saveEduKategori() {
+      const p = getActivePeriod();
       const nama = document.getElementById('eduKatNama').value.trim();
       if (!nama) return alert('Nama kategori harus diisi.');
       const cats = getEduLocal('CATEGORIES', []);
       if (!cats.includes(nama)) cats.push(nama);
       setEduLocal('CATEGORIES', cats);
       const client = getSupa();
-      if (client) { try { await client.from('edu_grade_categories').insert({ name: nama }); } catch (_) {} }
+      if (client) {
+        try {
+          await client.from('edu_grade_categories').insert({
+            name: nama,
+            academic_year: p.academic_year,
+            semester: p.semester
+          });
+        } catch (_) {}
+      }
       eduModals.kategori.hide();
       openEduModule('nilai');
     }
@@ -2247,10 +2315,13 @@
     }
 
     async function saveEduNilaiBulk() {
+      const p = getActivePeriod();
       const kat = document.getElementById('eduNilaiKat').value;
       const kls = document.getElementById('eduNilaiKelas').value;
       const session = getAuthSession() || {};
       const payload = Array.from(document.querySelectorAll('.edu-nilai-row')).map(tr => ({
+        academic_year: p.academic_year,
+        semester: p.semester,
         category_name: kat,
         class_name: kls,
         student_nis: tr.dataset.nis,
@@ -2268,8 +2339,9 @@
 
     // ---------- 3. JURNAL ----------
     async function renderEduJurnalView(container) {
-      document.getElementById('edu-title').textContent = 'Jurnal Mengajar Harian';
-      document.getElementById('edu-subtitle').textContent = 'Catatan materi pokok dan kejadian selama kegiatan belajar mengajar';
+      const p = getActivePeriod();
+      document.getElementById('edu-title').innerHTML = `Jurnal Mengajar Harian ${periodBadgeHtml()}`;
+      document.getElementById('edu-subtitle').textContent = `Menampilkan khusus data Semester ${p.semester} Tahun Ajaran ${p.academic_year}`;
       document.getElementById('edu-header-actions').innerHTML = `
         <button class="btn btn-info text-white btn-sm fw-semibold" onclick="openEduModalJurnal()">
           <i class="bi bi-plus-lg me-1"></i> Tulis Jurnal Baru
@@ -2279,8 +2351,16 @@
       const client = getSupa();
       if (client) {
         try {
-          const { data, error } = await client.from('edu_journals').select('*').order('date', { ascending: false });
-          if (!error && Array.isArray(data)) rows = data;
+          const { data, error } = await client
+            .from('edu_journals')
+            .select('*')
+            .eq('academic_year', p.academic_year)
+            .eq('semester', p.semester)
+            .order('date', { ascending: false });
+          if (!error && Array.isArray(data)) {
+            rows = data;
+            setEduLocal('JOURNALS', rows);
+          }
         } catch (_) {}
       }
 
@@ -2299,7 +2379,7 @@
                   <td class="fw-semibold text-primary">${r.subject || '-'}</td>
                   <td><strong>Materi:</strong> ${r.material || '-'}<br><small class="text-muted fst-italic">${r.notes || ''}</small></td>
                   <td class="text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="deleteEduItem('JOURNALS', 'edu_journals', '${r.id || i}', 'jurnal')"><i class="bi bi-trash"></i></button></td>
-                </tr>`).join('') : `<tr><td colspan="6" class="text-center text-muted py-4">Belum ada jurnal mengajar tersimpan.</td></tr>`}
+                </tr>`).join('') : `<tr><td colspan="6" class="text-center text-muted py-4">Belum ada jurnal mengajar untuk Semester ${p.semester} (${p.academic_year}).</td></tr>`}
             </tbody>
           </table>
         </div>`;
@@ -2317,9 +2397,12 @@
 
     async function saveEduJurnal(e) {
       e.preventDefault();
+      const p = getActivePeriod();
       const session = getAuthSession() || {};
       const item = {
         date: document.getElementById('eduJurnalTgl').value,
+        academic_year: p.academic_year,
+        semester: p.semester,
         class_name: document.getElementById('eduJurnalKelas').value,
         subject: document.getElementById('eduJurnalMapel').value.trim(),
         material: document.getElementById('eduJurnalMateri').value.trim(),
@@ -2337,8 +2420,9 @@
 
     // ---------- 4. DOKUMENTASI FOTO ----------
     async function renderEduFotoView(container) {
-      document.getElementById('edu-title').textContent = 'Dokumentasi Foto Kegiatan';
-      document.getElementById('edu-subtitle').textContent = 'Upload foto terkompresi dan cetak album dokumentasi PDF';
+      const p = getActivePeriod();
+      document.getElementById('edu-title').innerHTML = `Dokumentasi Foto Kegiatan ${periodBadgeHtml()}`;
+      document.getElementById('edu-subtitle').textContent = `Menampilkan khusus data Semester ${p.semester} Tahun Ajaran ${p.academic_year}`;
       document.getElementById('edu-header-actions').innerHTML = `
         <button class="btn btn-danger btn-sm fw-semibold" onclick="cetakEduAlbumFoto()">
           <i class="bi bi-file-pdf me-1"></i> Cetak Album PDF
@@ -2351,8 +2435,16 @@
       const client = getSupa();
       if (client) {
         try {
-          const { data, error } = await client.from('edu_photos').select('*').order('date', { ascending: false });
-          if (!error && Array.isArray(data)) rows = data;
+          const { data, error } = await client
+            .from('edu_photos')
+            .select('*')
+            .eq('academic_year', p.academic_year)
+            .eq('semester', p.semester)
+            .order('date', { ascending: false });
+          if (!error && Array.isArray(data)) {
+            rows = data;
+            setEduLocal('PHOTOS', rows);
+          }
         } catch (_) {}
       }
       eduPhotosCache = rows;
@@ -2373,7 +2465,7 @@
                   <td>${r.photo_base64 ? `<img src="${r.photo_base64}" width="80" height="58" style="object-fit:cover;border-radius:4px;" class="border">` : '-'}</td>
                   <td class="text-start small">${r.description || '-'}</td>
                   <td class="text-end"><button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="deleteEduItem('PHOTOS', 'edu_photos', '${r.id || i}', 'foto')"><i class="bi bi-trash"></i></button></td>
-                </tr>`).join('') : `<tr><td colspan="7" class="text-center text-muted py-4">Belum ada dokumentasi foto.</td></tr>`}
+                </tr>`).join('') : `<tr><td colspan="7" class="text-center text-muted py-4">Belum ada dokumentasi foto untuk Semester ${p.semester} (${p.academic_year}).</td></tr>`}
             </tbody>
           </table>
         </div>`;
@@ -2415,11 +2507,14 @@
 
     async function saveEduFoto(e) {
       e.preventDefault();
+      const p = getActivePeriod();
       const b64 = document.getElementById('eduFotoBase64').value;
       if (!b64) return alert('Harap pilih file foto terlebih dahulu.');
       const session = getAuthSession() || {};
       const item = {
         date: document.getElementById('eduFotoTgl').value,
+        academic_year: p.academic_year,
+        semester: p.semester,
         class_name: document.getElementById('eduFotoKelas').value,
         activity: document.getElementById('eduFotoKegiatan').value.trim(),
         description: document.getElementById('eduFotoKet').value.trim(),
@@ -2436,6 +2531,7 @@
     }
 
     function cetakEduAlbumFoto() {
+      const p = getActivePeriod();
       if (!eduPhotosCache.length) return alert('Belum ada foto untuk dicetak.');
       const school = JSON.parse(localStorage.getItem('SCHOOL_IDENTITY') || '{}');
       const win = window.open('', '', 'width=960,height=700');
@@ -2446,7 +2542,7 @@
           <div style="page-break-after:always;padding:10px;">
             <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px;">
               <h3 style="margin:0;">${school.school_name || 'DOKUMENTASI KEGIATAN KELAS'}</h3>
-              <small>Album Foto Kegiatan</small>
+              <small>Album Foto Kegiatan — Tahun Ajaran ${p.academic_year} (Semester ${p.semester})</small>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               ${chunk.map(item => `
@@ -2463,7 +2559,7 @@
       win.document.close();
     }
 
-    // ---------- HELPER ----------
+    // ---------- HELPER & AUTO-REFRESH SAAT GANTI SEMESTER ----------
     function filterEduTable(tbodyId, q, kls) {
       const term = (q || '').toLowerCase();
       const cls = (kls || '').toLowerCase();
@@ -2485,6 +2581,15 @@
       }
       openEduModule(tab);
     }
+
+    window.addEventListener('school-period-changed', () => {
+      const eduView = document.getElementById('view-edu-module');
+      if (eduView && eduView.style.display !== 'none') {
+        const activeBtn = document.querySelector('.sidebar-link.active[data-view^="edu-"]');
+        const activeTab = activeBtn ? activeBtn.dataset.view.replace('edu-', '') : 'nilai';
+        openEduModule(activeTab);
+      }
+    });
   </script>
 </body>
 </html>
